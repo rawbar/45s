@@ -55,13 +55,6 @@
       .login-screen .lg-foot, .login-screen .lg-or { display: none !important; }
       .login-screen .lg-title { font-size: 28px !important; }
     }
-    /* Landscape phones: two columns (title + Google | form) */
-    @media (max-height: 500px) and (min-width: 560px) {
-      .login-screen .irish-login-frame { max-width: 660px !important; }
-      .login-screen .lg-cols { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; align-items: center; }
-      .login-screen .irish-login-title-rule { border: 0; }
-      .login-screen .irish-login-title-rule::after { display: none; }
-    }
     .fs-screen { height: 100vh; height: -webkit-fill-available; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
