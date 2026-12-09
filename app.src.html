@@ -3484,7 +3484,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.160';
+const VERSION = '2.31.161';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -3556,19 +3556,22 @@ function AccountSection({ accent, text, border }) {
   const uid = localStorage.getItem('45s_userId') || localStorage.getItem('userId');
   const uname = localStorage.getItem('45s_username') || localStorage.getItem('playerName');
   const [linked, setLinked] = useState(null);
+  const [linkedEmail, setLinkedEmail] = useState('');
   const [linkToken, setLinkToken] = useState(null);
   const [linkPin, setLinkPin] = useState('');
   const [linkMsg, setLinkMsg] = useState('');
   const [linkBusy, setLinkBusy] = useState(false);
   useEffect(() => {
     if (!uid) return;
-    database.ref('users/' + uid + '/googleLinked').once('value')
-      .then(s => setLinked(!!s.val())).catch(() => setLinked(false));
+    database.ref('users/' + uid).once('value')
+      .then(s => { const u = s.val() || {}; setLinked(!!u.googleLinked); setLinkedEmail(u.googleEmail || ''); })
+      .catch(() => setLinked(false));
   }, [uid]);
   const doLink = async () => {
     setLinkBusy(true); setLinkMsg('');
     try {
       await googleLinkFn({ idToken: linkToken, username: uname, pin: linkPin });
+      try { const es = await database.ref('users/' + uid + '/googleEmail').once('value'); setLinkedEmail(es.val() || ''); } catch (_) {}
       setLinked(true); setLinkToken(null); setLinkPin('');
     } catch (e) {
       const code = (e && e.code) || '';
@@ -3600,7 +3603,7 @@ function AccountSection({ accent, text, border }) {
           {linkMsg && <div style={{ fontSize: '12px', color: '#ff8a80', marginTop: '6px' }}>{linkMsg}</div>}
         </div>
       )}
-      {linked === true && <div style={{ fontSize: '12px', color: text, opacity: 0.75, marginBottom: '10px' }}>Google account linked.</div>}
+      {linked === true && <div style={{ fontSize: '12px', color: text, opacity: 0.75, marginBottom: '10px' }}>Google account linked{linkedEmail ? ': ' + linkedEmail : '.'}</div>}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <a href="https://www.mingya45s.com/privacy.html" target="_blank" rel="noopener noreferrer"
           style={{ flex: 1, minWidth: '120px', textAlign: 'center', padding: '10px', borderRadius: '6px', border: '1px solid ' + border, color: text, textDecoration: 'none', fontSize: '13px' }}>Privacy Policy</a>
@@ -7884,6 +7887,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.161', date: 'Dec 2026', changes: ['Preferences now shows which Google account is linked to your player.'] },
     { version: '2.31.160', date: 'Dec 2026', changes: ['Google sign-in: if your Google account is not linked yet, the new-player screen now has an option to link it to your existing username and PIN account and sign in. Google button uses the faster one-tap sheet.'] },
     { version: '2.31.159', date: 'Dec 2026', changes: ['Sign in with Google. New players can sign in with a Google account and pick a game name, with no PIN needed. Existing name and PIN players can keep playing and can link a Google account from Preferences. In the Android app, Google is the main sign-in.'] },
     { version: '2.31.158', date: 'Nov 2026', changes: ['Partner games: when the opposing team has the dealer and is within 15 of winning, an AI with a hand that can make 20 now opens with a 15 instead of passing to bag the dealer. A made 15 often scores 20 or more, which can win the game for the AI team. Weak hands still pass.'] },

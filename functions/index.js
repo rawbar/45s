@@ -184,6 +184,10 @@ exports.googleLogin = onCall({ region: 'us-central1' }, async (req) => {
   const snap = await admin.database().ref('googleAuth/' + g.sub).get();
   const rec = snap.val();
   if (rec && rec.uid) {
+    // Keep the displayed Google email current (also backfills older links).
+    if (g.email) {
+      admin.database().ref('users/' + rec.uid + '/googleEmail').set(g.email).catch(() => {});
+    }
     return { ok: true, uid: rec.uid, needsUsername: false };
   }
   return { ok: true, uid: null, needsUsername: true, email: g.email };
@@ -227,6 +231,7 @@ exports.googleCreateAccount = onCall({ region: 'us-central1' }, async (req) => {
     lastLogin: now,
     currentGame: null,
     googleLinked: true,
+    googleEmail: g.email || null,
     stats: {
       gamesPlayed: 0, gamesPlayedVsAI: 0, gamesPlayedVsHumans: 0,
       wins: 0, winsVsAI: 0, winsVsHumans: 0,
@@ -262,7 +267,7 @@ exports.googleLink = onCall({ region: 'us-central1' }, async (req) => {
     throw new HttpsError('already-exists', 'That Google account is already linked to another player.');
   }
   await db.ref('googleAuth/' + g.sub).set({ uid, email: g.email || null });
-  const updates = { googleLinked: true };
+  const updates = { googleLinked: true, googleEmail: g.email || null };
   const hasEmail = (await db.ref('users/' + uid + '/email').get()).val();
   if (!hasEmail && g.email) updates.email = g.email;
   await db.ref('users/' + uid).update(updates);
