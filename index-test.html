@@ -42,6 +42,7 @@
     #root { height: 100%; overflow: hidden; }
     /* Login: designed to fit on ONE screen with no scrolling. Overflow still scrolls as a last resort. */
     .login-screen .lg-cols { display: block; }
+    .login-screen input:-webkit-autofill { -webkit-text-fill-color: #f5eedc; -webkit-box-shadow: 0 0 0 1000px #1a1208 inset; caret-color: #f5eedc; }
     @media (max-height: 780px) {
       .login-screen { padding: 8px !important; }
       .login-screen .login-hint, .login-screen .lg-sub, .login-screen .lg-label { display: none !important; }
@@ -9431,7 +9432,7 @@ function LoginScreen({ onLogin }) {
   const pinStyle = { ...S.input, textAlign: 'center', letterSpacing: '10px', paddingLeft: '20px', paddingRight: '8px', fontWeight: 900, color: '#f6d778' };
   const canLogin = !loading && username.trim() && pin.length === 4;
   const canRegister = !loading && username.trim() && pin.length === 4 && pin === confirmPin;
-  const tabStyle = (active, first) => ({ flex: 1, padding: '9px 6px', fontFamily: "'Cinzel', serif", fontSize: '11px', fontWeight: 700, letterSpacing: '1px', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
+  const tabStyle = (active, first) => ({ flex: 1, padding: '9px 6px', fontFamily: "'Cinzel', serif", fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.5px', whiteSpace: 'nowrap', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
   // Avatar button sits beside the username so the form stays short; the picker is an overlay, not inline.
   const avatarBtn = (
     <button type="button" aria-label="Choose avatar" onClick={() => setShowAvatarPicker(true)}
