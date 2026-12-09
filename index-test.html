@@ -40,21 +40,27 @@
     html { height: 100%; height: -webkit-fill-available; }
     body { font-family: 'Palatino Linotype', Palatino, Georgia, serif; overflow: hidden; width: 100%; height: 100%; height: -webkit-fill-available; }
     #root { height: 100%; overflow: hidden; }
-    /* Short phones: compact the login screen. It always scrolls (100dvh + overflow-y:auto +
-       'safe center'), so the sign-up button is reachable even if it still doesn't fit. */
+    /* Login: designed to fit on ONE screen with no scrolling. Overflow still scrolls as a last resort. */
+    .login-screen .lg-cols { display: block; }
     @media (max-height: 780px) {
       .login-screen { padding: 8px !important; }
-      .login-screen .login-hint, .login-screen .lg-sub { display: none !important; }
+      .login-screen .login-hint, .login-screen .lg-sub, .login-screen .lg-label { display: none !important; }
       .login-screen .irish-login-title-rule { margin-bottom: 8px !important; padding-bottom: 8px !important; }
-      .login-screen .lg-title { font-size: 32px !important; letter-spacing: 6px !important; }
+      .login-screen .lg-title { font-size: 34px !important; letter-spacing: 6px !important; }
       .login-screen .lg-field { margin-bottom: 8px !important; }
-      .login-screen label { margin-bottom: 2px !important; }
-      .login-screen .lg-input { padding-top: 7px !important; padding-bottom: 7px !important; }
-      .login-screen .irish-login-felt { padding: 14px 16px 14px !important; }
+      .login-screen .lg-input { padding-top: 9px !important; padding-bottom: 9px !important; }
+      .login-screen .irish-login-felt { padding: 14px 16px 12px !important; }
     }
     @media (max-height: 600px) {
-      .login-screen .lg-foot { display: none !important; }
-      .login-screen .lg-title { font-size: 26px !important; }
+      .login-screen .lg-foot, .login-screen .lg-or { display: none !important; }
+      .login-screen .lg-title { font-size: 28px !important; }
+    }
+    /* Landscape phones: two columns (title + Google | form) */
+    @media (max-height: 500px) and (min-width: 560px) {
+      .login-screen .irish-login-frame { max-width: 660px !important; }
+      .login-screen .lg-cols { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; align-items: center; }
+      .login-screen .irish-login-title-rule { border: 0; }
+      .login-screen .irish-login-title-rule::after { display: none; }
     }
     .fs-screen { height: 100vh; height: -webkit-fill-available; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -9427,137 +9433,144 @@ function LoginScreen({ onLogin }) {
     primary: (off) => ({ width: '100%', padding: '13px 16px', fontFamily: "'Cinzel', serif", fontSize: '13px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: '#1a0e03', background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 50%, #9a7630 100%)', border: '1px solid rgba(0,0,0,0.5)', borderRadius: '6px', cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.4 : 1, boxShadow: '0 3px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,245,200,0.5)' }),
     link: { textAlign: 'center', fontSize: '13px', color: 'rgba(232,228,217,0.7)', cursor: 'pointer', textDecoration: 'underline' },
     muted: { textAlign: 'center', fontSize: '12px', color: 'rgba(201,162,74,0.55)', fontStyle: 'italic' },
-    error: { background: 'rgba(168,24,36,0.15)', border: '1px solid rgba(168,24,36,0.6)', borderRadius: '6px', padding: '9px 12px', marginBottom: '12px', color: '#f0b0b8', fontSize: '13px', fontStyle: 'italic' }
+    error: { background: 'rgba(168,24,36,0.15)', border: '1px solid rgba(168,24,36,0.6)', borderRadius: '6px', padding: '8px 12px', marginBottom: '10px', color: '#f0b0b8', fontSize: '13px', fontStyle: 'italic' }
   };
-  const pinStyle = { ...S.input, textAlign: 'center', letterSpacing: '14px', paddingLeft: '26px', fontWeight: 900, color: '#f6d778' };
+  const pinStyle = { ...S.input, textAlign: 'center', letterSpacing: '10px', paddingLeft: '20px', paddingRight: '8px', fontWeight: 900, color: '#f6d778' };
   const canLogin = !loading && username.trim() && pin.length === 4;
   const canRegister = !loading && username.trim() && pin.length === 4 && pin === confirmPin;
-  const tabStyle = (active, first) => ({ flex: 1, padding: '10px 8px', fontFamily: "'Cinzel', serif", fontSize: '11px', fontWeight: 700, letterSpacing: '1px', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
-  const avatarGrid = (cols) => (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(' + cols + ', 1fr)', gap: '5px', maxHeight: '170px', overflowY: 'auto', padding: '8px', borderRadius: '6px', border: '1px solid rgba(201,162,74,0.25)', background: 'rgba(0,0,0,0.35)' }}>
-      {AVATARS.map(av => (
-        <div key={av.id} onClick={() => { setSelectedAvatar(av.id); setShowAvatarPicker(false); }}
-          style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '5px', border: selectedAvatar === av.id ? '1px solid rgba(246,215,120,0.7)' : '1px solid transparent', background: selectedAvatar === av.id ? 'rgba(201,162,74,0.2)' : 'transparent' }}>{av.emoji}</div>
-      ))}
-    </div>
+  const tabStyle = (active, first) => ({ flex: 1, padding: '9px 6px', fontFamily: "'Cinzel', serif", fontSize: '11px', fontWeight: 700, letterSpacing: '1px', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
+  // Avatar button sits beside the username so the form stays short; the picker is an overlay, not inline.
+  const avatarBtn = (
+    <button type="button" aria-label="Choose avatar" onClick={() => setShowAvatarPicker(true)}
+      style={{ flex: '0 0 52px', width: '52px', borderRadius: '6px', border: '1px solid rgba(201,162,74,0.35)', background: 'rgba(255,255,255,0.06)', fontSize: '24px', lineHeight: 1, cursor: 'pointer' }}>
+      {getAvatarById(selectedAvatar).emoji}
+    </button>
   );
-  const avatarRow = (
-    <div onClick={() => setShowAvatarPicker(!showAvatarPicker)}
-      style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', border: '1px solid rgba(201,162,74,0.35)', borderRadius: '6px', cursor: 'pointer', background: 'rgba(255,255,255,0.06)' }}>
-      <div style={{ fontSize: '26px', lineHeight: 1 }}>{getAvatarById(selectedAvatar).emoji}</div>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontFamily: "'Merriweather', serif", fontSize: '13px', fontWeight: 700, color: '#f5eedc' }}>{getAvatarById(selectedAvatar).name}</div>
-        <div style={{ fontSize: '11px', color: 'rgba(201,162,74,0.6)' }}>Tap to change</div>
+  const usernameRow = (withAvatar, placeholder) => (
+    <div className="lg-field" style={{ marginBottom: '10px' }}>
+      <label className="lg-label" style={S.label}>{withAvatar ? 'Username and avatar' : 'Username'}</label>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {withAvatar && avatarBtn}
+        <input className="lg-input" aria-label="Username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={placeholder} maxLength={20} disabled={loading} style={{ ...S.input, flex: 1, minWidth: 0 }} />
       </div>
     </div>
   );
+  const pinField = (label, value, setter, onEnter) => (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <label className="lg-label" style={S.label}>{label}</label>
+      <input className="lg-input" aria-label={label} type="password" inputMode="numeric" value={value} onChange={(e) => handlePinInput(e.target.value, setter)} placeholder={label} maxLength={4} disabled={loading} style={{ ...pinStyle, letterSpacing: value ? '10px' : '0', fontSize: value ? '16px' : '13px' }}
+        onKeyPress={onEnter ? (e) => { if (e.key === 'Enter') onEnter(); } : undefined} />
+    </div>
+  );
+
+  const pinFormVisible = showPinForm && !googlePending;
+  const hasRight = pinFormVisible || !!googlePending;
 
   return (
     <div
       className="login-screen theme-irish irish-login-bg"
-      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', height: '100dvh', overflowY: 'auto', padding: '20px', position: 'relative' }}>
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', height: '100dvh', overflowY: 'auto', padding: '16px', position: 'relative' }}>
       <div style={{ position: 'fixed', top: '10px', left: '10px', fontSize: '10px', fontWeight: 600, color: 'rgba(201,162,74,0.55)', background: 'rgba(6,10,22,0.85)', border: '1px solid rgba(201,162,74,0.18)', padding: '3px 7px', borderRadius: '3px', letterSpacing: '0.5px', zIndex: 100 }}>
         v{VERSION}
       </div>
 
       <div className="irish-login-frame" style={{ maxWidth: '400px', width: '100%', position: 'relative', zIndex: 1 }}>
-        <div className="irish-login-felt" style={{ padding: '26px 22px 22px' }}>
-          <div className="irish-login-title-rule">
-            <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
-            <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '4px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>
-          </div>
-
-          {error && <div style={S.error}>{error}</div>}
-
-          {googlePending ? (
-            <div>
-              <div style={{ fontFamily: "'Cinzel', serif", fontSize: '16px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>{googleLinkMode ? 'Link your account' : 'Pick your game name'}</div>
-              {googlePending.email && <div style={{ ...S.muted, marginBottom: '14px' }}>Signed in with Google ({googlePending.email})</div>}
-              <div className="lg-field" style={{ marginBottom: '12px' }}>
-                <label style={S.label}>{googleLinkMode ? 'Your existing username' : 'Choose a username'}</label>
-                <input className="lg-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={googleLinkMode ? 'Username' : 'Choose a username'} maxLength={20} disabled={loading} style={S.input} />
+        <div className="irish-login-felt" style={{ padding: '22px 20px 18px', position: 'relative' }}>
+          <div className={hasRight ? 'lg-cols' : ''}>
+            <div className="lg-left">
+              <div className="irish-login-title-rule">
+                <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
+                <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '4px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>
               </div>
-              {googleLinkMode ? (
-                <>
-                  <div className="lg-field" style={{ marginBottom: '14px' }}>
-                    <label style={S.label}>Your 4-digit PIN</label>
-                    <input className="lg-input" type="password" inputMode="numeric" value={pin} onChange={(e) => handlePinInput(e.target.value, setPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle} />
-                  </div>
-                  <button onClick={handleGoogleLinkExisting} disabled={loading || !username.trim() || pin.length !== 4} style={S.primary(loading || !username.trim() || pin.length !== 4)}>{loading ? 'Linking...' : 'Link and sign in'}</button>
-                  <div onClick={() => { setGoogleLinkMode(false); setError(null); setPin(''); }} style={{ ...S.link, marginTop: '12px' }}>Back - I am new here</div>
-                </>
+
+              {googlePending ? (
+                <div className="lg-field" style={{ marginBottom: '4px' }}>
+                  <div style={{ fontFamily: "'Cinzel', serif", fontSize: '15px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>{googleLinkMode ? 'Link your account' : 'Pick your game name'}</div>
+                  {googlePending.email && <div className="lg-sub" style={S.muted}>Signed in with Google ({googlePending.email})</div>}
+                </div>
               ) : (
-                <>
-                  <div className="lg-field" style={{ marginBottom: '14px' }}>
-                    <label style={S.label}>Choose avatar</label>
-                    {avatarRow}
-                    {showAvatarPicker && <div style={{ marginTop: '8px' }}>{avatarGrid(6)}</div>}
-                  </div>
-                  <button onClick={handleGoogleCreate} disabled={loading || !username.trim()} style={S.primary(loading || !username.trim())}>{loading ? 'Creating...' : 'Join the Room'}</button>
-                  <div onClick={() => { setGoogleLinkMode(true); setError(null); setUsername(''); }} style={{ ...S.link, marginTop: '14px' }}>I already have a username + PIN account</div>
-                </>
+                <div className="lg-field" style={{ marginBottom: pinFormVisible ? '10px' : '0' }}>
+                  <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
+                  {!showPinForm ? (
+                    <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Existing account (name + PIN)</div>
+                  ) : (
+                    !isAndroidApp() && <div className="lg-or" style={{ ...S.muted, marginTop: '8px' }}>or use a username and PIN</div>
+                  )}
+                </div>
               )}
-              <div onClick={() => { setGooglePending(null); setGoogleLinkMode(false); setError(null); setShowAvatarPicker(false); }} style={{ ...S.link, marginTop: '10px', fontSize: '12px', opacity: 0.8 }}>Cancel</div>
+              {!hasRight && error && <div style={{ ...S.error, marginTop: '12px' }}>{error}</div>}
             </div>
-          ) : (
-            <>
-              <div style={{ marginBottom: '14px' }}>
-                <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
-                {!showPinForm ? (
-                  <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Existing account (name + PIN)</div>
+
+            {hasRight && (
+              <div className="lg-right">
+                {error && <div style={S.error}>{error}</div>}
+
+                {googlePending ? (
+                  googleLinkMode ? (
+                    <>
+                      {usernameRow(false, 'Your existing username')}
+                      <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>{pinField('4-digit PIN', pin, setPin, null)}</div>
+                      <button onClick={handleGoogleLinkExisting} disabled={loading || !username.trim() || pin.length !== 4} style={S.primary(loading || !username.trim() || pin.length !== 4)}>{loading ? 'Linking...' : 'Link and sign in'}</button>
+                      <div onClick={() => { setGoogleLinkMode(false); setError(null); setPin(''); }} style={{ ...S.link, marginTop: '10px' }}>Back - I am new here</div>
+                    </>
+                  ) : (
+                    <>
+                      {usernameRow(true, 'Choose a username')}
+                      <div style={{ height: '2px' }} />
+                      <button onClick={handleGoogleCreate} disabled={loading || !username.trim()} style={S.primary(loading || !username.trim())}>{loading ? 'Creating...' : 'Join the Room'}</button>
+                      <div onClick={() => { setGoogleLinkMode(true); setError(null); setUsername(''); }} style={{ ...S.link, marginTop: '12px' }}>I already have a username + PIN account</div>
+                    </>
+                  )
                 ) : (
-                  !isAndroidApp() && <div style={{ ...S.muted, marginTop: '12px' }}>or use a username and PIN</div>
+                  <>
+                    <div style={{ display: 'flex', marginBottom: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,162,74,0.3)', borderRadius: '6px', overflow: 'hidden' }}>
+                      <button onClick={() => { setMode('login'); setConfirmPin(''); setShowAvatarPicker(false); setError(null); }} style={tabStyle(mode === 'login', true)}>Returning Player</button>
+                      <button onClick={() => { setMode('register'); setPin(''); setError(null); }} style={tabStyle(mode === 'register', false)}>New Player</button>
+                    </div>
+                    {usernameRow(mode === 'register', mode === 'register' ? 'Choose a username' : 'Your username')}
+                    {mode === 'login' ? (
+                      <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>{pinField('4-digit PIN', pin, setPin, () => { if (pin.length === 4) handleLogin(); })}</div>
+                    ) : (
+                      <>
+                        <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                          {pinField('PIN', pin, setPin, null)}
+                          {pinField('Confirm PIN', confirmPin, setConfirmPin, null)}
+                        </div>
+                        <div className="lg-field" style={{ marginBottom: '12px' }}>
+                          <label className="lg-label" style={S.label}>Email <span style={{ fontSize: '11px', color: 'rgba(201,162,74,0.5)' }}>(required)</span></label>
+                          <input className="lg-input" aria-label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (required)" disabled={loading} style={S.input} />
+                          <div className="login-hint" style={{ fontSize: '10px', color: 'rgba(201,162,74,0.45)', marginTop: '3px', fontStyle: 'italic' }}>For game updates, notices, and the occasional survey. Never shared.</div>
+                        </div>
+                      </>
+                    )}
+                    {mode === 'login' ? (
+                      <button onClick={handleLogin} disabled={!canLogin} style={S.primary(!canLogin)}>{loading ? 'Logging in...' : 'Enter the Room'}</button>
+                    ) : (
+                      <button onClick={handleRegister} disabled={!canRegister} style={S.primary(!canRegister)}>{loading ? 'Creating Account...' : 'Join the Room'}</button>
+                    )}
+                    <div className="lg-foot" style={{ ...S.muted, marginTop: '10px', fontSize: '11px' }}>
+                      {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
+                    </div>
+                  </>
+                )}
+                {googlePending && (
+                  <div onClick={() => { setGooglePending(null); setGoogleLinkMode(false); setError(null); setShowAvatarPicker(false); }} style={{ ...S.link, marginTop: '8px', fontSize: '12px', opacity: 0.8 }}>Cancel</div>
                 )}
               </div>
+            )}
+          </div>
 
-              {showPinForm && (
-                <>
-                  <div style={{ display: 'flex', marginBottom: '16px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,162,74,0.3)', borderRadius: '6px', overflow: 'hidden' }}>
-                    <button onClick={() => { setMode('login'); setConfirmPin(''); setShowAvatarPicker(false); setError(null); }} style={tabStyle(mode === 'login', true)}>Returning Player</button>
-                    <button onClick={() => { setMode('register'); setPin(''); setError(null); }} style={tabStyle(mode === 'register', false)}>New Player</button>
-                  </div>
-
-                  <div className="lg-field" style={{ marginBottom: '12px' }}>
-                    <label style={S.label}>{mode === 'register' ? 'Choose a username' : 'Your username'}</label>
-                    <input className="lg-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={mode === 'register' ? 'Choose a username' : 'Enter your username'} maxLength={20} disabled={loading} style={S.input} />
-                  </div>
-
-                  <div className="lg-field" style={{ marginBottom: '12px' }}>
-                    <label style={S.label}>{mode === 'register' ? 'Choose a 4-digit PIN' : 'Your 4-digit PIN'}</label>
-                    <input className="lg-input" type="password" inputMode="numeric" value={pin} onChange={(e) => handlePinInput(e.target.value, setPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle}
-                      onKeyPress={(e) => { if (e.key === 'Enter' && mode === 'login' && pin.length === 4) handleLogin(); }} />
-                  </div>
-
-                  {mode === 'register' && (
-                    <>
-                      <div className="lg-field" style={{ marginBottom: '12px' }}>
-                        <label style={S.label}>Confirm PIN</label>
-                        <input className="lg-input" type="password" inputMode="numeric" value={confirmPin} onChange={(e) => handlePinInput(e.target.value, setConfirmPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle} />
-                      </div>
-                      <div className="lg-field" style={{ marginBottom: '12px' }}>
-                        <label style={S.label}>Email <span style={{ fontSize: '11px', color: 'rgba(201,162,74,0.5)' }}>(required)</span></label>
-                        <input className="lg-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" disabled={loading} style={S.input} />
-                        <div className="login-hint" style={{ fontSize: '10px', color: 'rgba(201,162,74,0.45)', marginTop: '3px', fontStyle: 'italic' }}>For game updates, notices, and the occasional survey. Never shared.</div>
-                      </div>
-                      <div className="lg-field" style={{ marginBottom: '14px' }}>
-                        <label style={S.label}>Choose avatar</label>
-                        {avatarRow}
-                        {showAvatarPicker && <div style={{ marginTop: '8px' }}>{avatarGrid(5)}</div>}
-                      </div>
-                    </>
-                  )}
-
-                  {mode === 'login' ? (
-                    <button onClick={handleLogin} disabled={!canLogin} style={S.primary(!canLogin)}>{loading ? 'Logging in...' : 'Enter the Room'}</button>
-                  ) : (
-                    <button onClick={handleRegister} disabled={!canRegister} style={S.primary(!canRegister)}>{loading ? 'Creating Account...' : 'Join the Room'}</button>
-                  )}
-                  <div className="lg-foot" style={{ ...S.muted, marginTop: '12px', fontSize: '11px' }}>
-                    {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
-                  </div>
-                </>
-              )}
-            </>
+          {showAvatarPicker && (
+            <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: 'rgba(12,6,2,0.98)', borderRadius: '6px', padding: '14px', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: '14px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '8px' }}>Choose avatar</div>
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px', alignContent: 'start' }}>
+                {AVATARS.map(av => (
+                  <div key={av.id} onClick={() => { setSelectedAvatar(av.id); setShowAvatarPicker(false); }}
+                    style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '5px', border: selectedAvatar === av.id ? '1px solid rgba(246,215,120,0.7)' : '1px solid transparent', background: selectedAvatar === av.id ? 'rgba(201,162,74,0.2)' : 'transparent' }}>{av.emoji}</div>
+                ))}
+              </div>
+              <div onClick={() => setShowAvatarPicker(false)} style={{ ...S.link, marginTop: '8px', fontSize: '12px' }}>Cancel</div>
+            </div>
           )}
         </div>
       </div>
