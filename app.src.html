@@ -40,23 +40,21 @@
     html { height: 100%; height: -webkit-fill-available; }
     body { font-family: 'Palatino Linotype', Palatino, Georgia, serif; overflow: hidden; width: 100%; height: 100%; height: -webkit-fill-available; }
     #root { height: 100%; overflow: hidden; }
-    /* Short phones: compact the login/register screen so it fits without scrolling */
+    /* Login: designed to fit on ONE screen with no scrolling. Overflow still scrolls as a last resort. */
+    .login-screen .lg-cols { display: block; }
+    .login-screen input:-webkit-autofill { -webkit-text-fill-color: #f5eedc; -webkit-box-shadow: 0 0 0 1000px #1a1208 inset; caret-color: #f5eedc; }
     @media (max-height: 780px) {
       .login-screen { padding: 8px !important; }
-      .login-screen .login-hint,
-      .login-screen .irish-login-title-rule > div:nth-child(n+2),
-      .login-screen .login-title-block > div:nth-child(n+2),
-      .login-screen > div > div p { display: none !important; }
-      .login-screen .login-title-block { margin-bottom: 6px !important; }
-      .login-screen .irish-login-title-rule { margin-bottom: 6px !important; }
-      .login-screen div:has(> label) { margin-bottom: 8px !important; }
-      .login-screen label { margin-bottom: 2px !important; }
-      .login-screen input { padding-top: 6px !important; padding-bottom: 6px !important; font-size: 16px !important; }
-      .login-screen .irish-login-felt, .login-screen .an-login-felt { padding: 14px 18px 14px !important; }
-      .login-screen .cp-login-title { margin-bottom: 4px !important; }
-      .login-screen .cp-login-card { padding: 16px !important; }
-      .login-screen > div[style*="border-radius: 12px"] { padding: 18px !important; }
-      .login-screen div[style*="display: flex"]:has(> button) { margin-bottom: 10px !important; }
+      .login-screen .login-hint, .login-screen .lg-sub, .login-screen .lg-label { display: none !important; }
+      .login-screen .irish-login-title-rule { margin-bottom: 8px !important; padding-bottom: 8px !important; }
+      .login-screen .lg-title { font-size: 34px !important; letter-spacing: 6px !important; }
+      .login-screen .lg-field { margin-bottom: 8px !important; }
+      .login-screen .lg-input { padding-top: 9px !important; padding-bottom: 9px !important; }
+      .login-screen .irish-login-felt { padding: 14px 16px 12px !important; }
+    }
+    @media (max-height: 600px) {
+      .login-screen .lg-foot, .login-screen .lg-or { display: none !important; }
+      .login-screen .lg-title { font-size: 28px !important; }
     }
     .fs-screen { height: 100vh; height: -webkit-fill-available; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -2719,11 +2717,10 @@
     box-shadow: 0 0 0 1px rgba(0,0,0,0.9), 0 16px 50px rgba(0,0,0,0.75), inset 0 1px 0 rgba(246,215,120,0.5);
   }
   .theme-irish .irish-login-felt {
-    background-color: #13572a;
-    background-image: radial-gradient(circle, rgba(255,255,255,0.055) 1px, transparent 1px), radial-gradient(ellipse 90% 40% at 50% -10%, rgba(31,122,63,0.6) 0%, transparent 70%);
-    background-size: 6px 6px, 100% 100%;
+    background: rgba(12,6,2,0.97);
+    background-image: radial-gradient(ellipse 90% 40% at 50% -10%, rgba(201,162,74,0.14) 0%, transparent 70%);
     border-radius: 6px;
-    box-shadow: inset 0 2px 12px rgba(0,0,0,0.5), inset 0 -2px 8px rgba(0,0,0,0.3);
+    box-shadow: inset 0 2px 12px rgba(0,0,0,0.6), inset 0 -2px 8px rgba(0,0,0,0.4);
   }
   .theme-irish .irish-login-title-rule {
     text-align: center;
@@ -3484,7 +3481,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.161';
+const VERSION = '2.31.162';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -7887,6 +7884,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.162', date: 'Dec 2026', changes: ['New login screen styled like the Card Room lobby: dark panel, gold trim and gold buttons, with Continue with Google first. Still scrolls and compacts on small screens.'] },
     { version: '2.31.161', date: 'Dec 2026', changes: ['Preferences now shows which Google account is linked to your player.'] },
     { version: '2.31.160', date: 'Dec 2026', changes: ['Google sign-in: if your Google account is not linked yet, the new-player screen now has an option to link it to your existing username and PIN account and sign in. Google button uses the faster one-tap sheet.'] },
     { version: '2.31.159', date: 'Dec 2026', changes: ['Sign in with Google. New players can sign in with a Google account and pick a game name, with no PIN needed. Existing name and PIN players can keep playing and can link a Google account from Preferences. In the Android app, Google is the main sign-in.'] },
@@ -9420,776 +9418,155 @@ function LoginScreen({ onLogin }) {
     }
   };
 
-  const isIrish = currentThemeId === 'irish';
-  const isCyberpunk = currentThemeId === 'cyberpunk';
-  const isArabian = currentThemeId === 'arabian';
+  // v2.31.162: login screen is Irish-only (theme belongs to a logged-in account) and
+  // matches the Card Room lobby: dark panel, gold trim, Cinzel headings, gold buttons.
+  // Layout stays scroll-safe on short screens: 100dvh + overflow-y auto + 'safe center'.
+  const S = {
+    label: { display: 'block', marginBottom: '4px', fontFamily: "'Merriweather', serif", fontStyle: 'italic', fontSize: '13px', color: 'rgba(201,162,74,0.85)' },
+    input: { width: '100%', padding: '11px 12px', fontSize: '16px', fontFamily: "'Merriweather', serif", color: '#f5eedc', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(201,162,74,0.35)', borderRadius: '6px', outline: 'none' },
+    primary: (off) => ({ width: '100%', padding: '13px 16px', fontFamily: "'Cinzel', serif", fontSize: '13px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: '#1a0e03', background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 50%, #9a7630 100%)', border: '1px solid rgba(0,0,0,0.5)', borderRadius: '6px', cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.4 : 1, boxShadow: '0 3px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,245,200,0.5)' }),
+    link: { textAlign: 'center', fontSize: '13px', color: 'rgba(232,228,217,0.7)', cursor: 'pointer', textDecoration: 'underline' },
+    muted: { textAlign: 'center', fontSize: '12px', color: 'rgba(201,162,74,0.55)', fontStyle: 'italic' },
+    error: { background: 'rgba(168,24,36,0.15)', border: '1px solid rgba(168,24,36,0.6)', borderRadius: '6px', padding: '8px 12px', marginBottom: '10px', color: '#f0b0b8', fontSize: '13px', fontStyle: 'italic' }
+  };
+  const pinStyle = { ...S.input, textAlign: 'center', letterSpacing: '10px', paddingLeft: '20px', paddingRight: '8px', fontWeight: 900, color: '#f6d778' };
+  const canLogin = !loading && username.trim() && pin.length === 4;
+  const canRegister = !loading && username.trim() && pin.length === 4 && pin === confirmPin;
+  const tabStyle = (active, first) => ({ flex: 1, padding: '9px 6px', fontFamily: "'Cinzel', serif", fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.5px', whiteSpace: 'nowrap', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
+  // Avatar button sits beside the username so the form stays short; the picker is an overlay, not inline.
+  const avatarBtn = (
+    <button type="button" aria-label="Choose avatar" onClick={() => setShowAvatarPicker(true)}
+      style={{ flex: '0 0 52px', width: '52px', borderRadius: '6px', border: '1px solid rgba(201,162,74,0.35)', background: 'rgba(255,255,255,0.06)', fontSize: '24px', lineHeight: 1, cursor: 'pointer' }}>
+      {getAvatarById(selectedAvatar).emoji}
+    </button>
+  );
+  const usernameRow = (withAvatar, placeholder) => (
+    <div className="lg-field" style={{ marginBottom: '10px' }}>
+      <label className="lg-label" style={S.label}>{withAvatar ? 'Username and avatar' : 'Username'}</label>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {withAvatar && avatarBtn}
+        <input className="lg-input" aria-label="Username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={placeholder} maxLength={20} disabled={loading} style={{ ...S.input, flex: 1, minWidth: 0 }} />
+      </div>
+    </div>
+  );
+  const pinField = (label, value, setter, onEnter) => (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <label className="lg-label" style={S.label}>{label}</label>
+      <input className="lg-input" aria-label={label} type="password" inputMode="numeric" value={value} onChange={(e) => handlePinInput(e.target.value, setter)} placeholder={label} maxLength={4} disabled={loading} style={{ ...pinStyle, letterSpacing: value ? '10px' : '0', fontSize: value ? '16px' : '13px' }}
+        onKeyPress={onEnter ? (e) => { if (e.key === 'Enter') onEnter(); } : undefined} />
+    </div>
+  );
+
+  const pinFormVisible = showPinForm && !googlePending;
+  const hasRight = pinFormVisible || !!googlePending;
+
   return (
     <div
-      className={'login-screen ' + (isIrish ? 'theme-irish irish-login-bg' : isCyberpunk ? 'cp-login-bg' : isArabian ? 'an-lobby-bg' : '')}
-      style={isIrish ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'safe center',
-        height: '100dvh',
-        overflowY: 'auto',
-        padding: '20px',
-        position: 'relative'
-      } : isCyberpunk ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'safe center',
-        height: '100dvh',
-        overflowY: 'auto',
-        padding: '20px',
-        position: 'relative'
-      } : isArabian ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'safe center',
-        height: '100dvh',
-        overflowY: 'auto',
-        padding: '20px',
-        position: 'relative'
-      } : {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'safe center',
-        height: '100dvh',
-        overflowY: 'auto',
-        padding: '20px',
-        background: 'linear-gradient(135deg, #1a5f3f 0%, #2d8f5f 100%)',
-        position: 'relative'
-      }}>
-      {/* Version number */}
-      <div style={(isIrish || isArabian) ? {
-        position: 'fixed',
-        top: '10px',
-        left: '10px',
-        fontSize: '10px',
-        fontWeight: 600,
-        color: 'rgba(201,162,74,0.55)',
-        background: 'rgba(6,10,22,0.85)',
-        border: '1px solid rgba(201,162,74,0.18)',
-        padding: '3px 7px',
-        borderRadius: '3px',
-        letterSpacing: '0.5px',
-        zIndex: 100
-      } : {
-        position: 'absolute',
-        top: '10px',
-        left: '10px',
-        fontSize: '11px',
-        color: 'rgba(255,255,255,0.8)',
-        fontFamily: 'monospace',
-        fontWeight: 'bold',
-        background: 'rgba(0,0,0,0.2)',
-        padding: '4px 8px',
-        borderRadius: '4px'
-      }}>
+      className="login-screen theme-irish irish-login-bg"
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', height: '100dvh', overflowY: 'auto', padding: '16px', position: 'relative' }}>
+      <div style={{ position: 'fixed', top: '10px', left: '10px', fontSize: '10px', fontWeight: 600, color: 'rgba(201,162,74,0.55)', background: 'rgba(6,10,22,0.85)', border: '1px solid rgba(201,162,74,0.18)', padding: '3px 7px', borderRadius: '3px', letterSpacing: '0.5px', zIndex: 100 }}>
         v{VERSION}
       </div>
 
-      <div
-        className={isIrish ? 'irish-login-frame' : isCyberpunk ? 'cp-login-card' : isArabian ? 'an-login-frame' : ''}
-        style={(isIrish || isArabian) ? {
-          maxWidth: '400px',
-          width: '100%',
-          position: 'relative',
-          zIndex: 1
-        } : isCyberpunk ? {} : {
-          background: 'white',
-          padding: '40px',
-          borderRadius: '12px',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
-          maxWidth: '450px',
-          width: '100%'
-        }}>
-      <div
-        className={isIrish ? 'irish-login-felt' : isArabian ? 'an-login-felt' : ''}
-        style={(isIrish || isArabian) ? {
-          padding: '28px 24px 24px'
-        } : {}}>
-        {isIrish ? (
-          <div className="irish-login-title-rule">
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontWeight: 900,
-              fontSize: '44px',
-              letterSpacing: '8px',
-              lineHeight: 1,
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)',
-              WebkitBackgroundClip: 'text',
-              backgroundClip: 'text',
-              color: 'transparent',
-              filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))',
-              textAlign: 'center'
-            }}>45s</div>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 400,
-              letterSpacing: '4px',
-              color: 'rgba(201,162,74,0.65)',
-              marginTop: '4px',
-              textTransform: 'uppercase',
-              textAlign: 'center'
-            }}>Irish Card Room</div>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: '14px',
-              marginTop: '8px',
-              fontSize: '13px',
-              color: 'rgba(201,162,74,0.5)'
-            }}>
-              <span>♣</span>
-              <span style={{ color: 'rgba(168,24,36,0.75)' }}>♥</span>
-              <span style={{ color: 'rgba(168,24,36,0.75)' }}>♦</span>
-              <span>♠</span>
-            </div>
-          </div>
-        ) : isCyberpunk ? (
-          <div className="cp-login-title">45s</div>
-        ) : isArabian ? (
-          <div className="login-title-block" style={{ textAlign: 'center', marginBottom: '12px' }}>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontWeight: 900,
-              fontSize: '44px',
-              letterSpacing: '8px',
-              lineHeight: 1,
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a227 45%, #8a6010 100%)',
-              WebkitBackgroundClip: 'text',
-              backgroundClip: 'text',
-              color: 'transparent',
-              filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.9))',
-            }}>45s</div>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 400,
-              letterSpacing: '4px',
-              color: 'rgba(201,162,39,0.65)',
-              marginTop: '4px',
-              textTransform: 'uppercase',
-            }}>Arabian Card Room</div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', marginTop: '8px', fontSize: '13px', color: 'rgba(201,162,39,0.5)' }}>
-              <span>♣</span>
-              <span style={{ color: 'rgba(204,0,34,0.75)' }}>♥</span>
-              <span style={{ color: 'rgba(204,0,34,0.75)' }}>♦</span>
-              <span>♠</span>
-            </div>
-          </div>
-        ) : (
-          <h1 className="login-title-block" style={{ marginBottom: '16px', textAlign: 'center', color: '#1a5f3f', fontSize: '22px' }}>
-            45s Card Game
-          </h1>
-        )}
-
-        {/* v2.31.159: Google sign-in */}
-        {(() => {
-          const gText = (isIrish || isArabian || isCyberpunk) ? '#f5eedc' : '#333';
-          const gMuted = (isIrish || isArabian || isCyberpunk) ? 'rgba(245,238,220,0.6)' : '#777';
-          if (googlePending) {
-            return (
-              <div style={{ marginBottom: '16px', color: gText }}>
-                <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>{googleLinkMode ? 'Link your existing account' : 'Welcome! Pick your game name'}</div>
-                {googlePending.email && <div style={{ fontSize: '12px', color: gMuted, marginBottom: '12px', textAlign: 'center' }}>Signed in with Google ({googlePending.email})</div>}
-                {error && <div style={{ background: '#ffebee', border: '2px solid #f44336', padding: '10px', borderRadius: '6px', marginBottom: '12px', color: '#c62828', fontSize: '14px' }}>{error}</div>}
-                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={googleLinkMode ? 'Your existing username' : 'Choose a username'} maxLength={20} disabled={loading}
-                  style={{ width: '100%', padding: '12px', fontSize: '16px', borderRadius: '6px', border: '2px solid #ddd', boxSizing: 'border-box', marginBottom: '12px' }} />
-                {googleLinkMode ? (
-                  <>
-                    <input type="password" inputMode="numeric" value={pin} onChange={(e) => handlePinInput(e.target.value, setPin)} placeholder="Your 4-digit PIN" maxLength={4} disabled={loading}
-                      style={{ width: '100%', padding: '12px', fontSize: '16px', borderRadius: '6px', border: '2px solid #ddd', boxSizing: 'border-box', marginBottom: '14px' }} />
-                    <button onClick={handleGoogleLinkExisting} disabled={loading || !username.trim() || pin.length !== 4}
-                      style={{ width: '100%', padding: '14px', fontSize: '16px', fontWeight: 'bold', border: 'none', borderRadius: '6px', color: 'white', background: (loading || !username.trim() || pin.length !== 4) ? '#999' : '#2d8f5f', cursor: (loading || !username.trim() || pin.length !== 4) ? 'not-allowed' : 'pointer' }}>
-                      {loading ? 'Linking...' : 'Link and sign in'}
-                    </button>
-                    <div onClick={() => { setGoogleLinkMode(false); setError(null); setPin(''); }} style={{ marginTop: '12px', textAlign: 'center', fontSize: '12px', color: gMuted, cursor: 'pointer', textDecoration: 'underline' }}>Back - I am new here</div>
-                  </>
-                ) : (<>
-                <div style={{ fontSize: '12px', color: gMuted, marginBottom: '6px' }}>Choose avatar</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', maxHeight: '170px', overflowY: 'auto', padding: '6px', borderRadius: '6px', background: 'rgba(0,0,0,0.08)', marginBottom: '14px' }}>
-                  {AVATARS.map(av => (
-                    <div key={av.id} onClick={() => setSelectedAvatar(av.id)}
-                      style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '6px', border: selectedAvatar === av.id ? '2px solid #2d8f5f' : '2px solid transparent', background: selectedAvatar === av.id ? 'rgba(45,143,95,0.25)' : 'transparent' }}>{av.emoji}</div>
-                  ))}
-                </div>
-                <button onClick={handleGoogleCreate} disabled={loading || !username.trim()}
-                  style={{ width: '100%', padding: '14px', fontSize: '16px', fontWeight: 'bold', border: 'none', borderRadius: '6px', color: 'white', background: (loading || !username.trim()) ? '#999' : '#2d8f5f', cursor: (loading || !username.trim()) ? 'not-allowed' : 'pointer' }}>
-                  {loading ? 'Creating...' : 'Start playing'}
-                </button>
-                <div onClick={() => { setGoogleLinkMode(true); setError(null); setUsername(''); }} style={{ marginTop: '14px', textAlign: 'center', fontSize: '13px', color: gText, cursor: 'pointer', textDecoration: 'underline' }}>I already have a username + PIN account</div>
-                </>)}
-                <div onClick={() => { setGooglePending(null); setGoogleLinkMode(false); setError(null); }} style={{ marginTop: '12px', textAlign: 'center', fontSize: '12px', color: gMuted, cursor: 'pointer', textDecoration: 'underline' }}>Cancel</div>
+      <div className="irish-login-frame" style={{ maxWidth: '400px', width: '100%', position: 'relative', zIndex: 1 }}>
+        <div className="irish-login-felt" style={{ padding: '22px 20px 18px', position: 'relative' }}>
+          <div className={hasRight ? 'lg-cols' : ''}>
+            <div className="lg-left">
+              <div className="irish-login-title-rule">
+                <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
+                <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '4px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>
               </div>
-            );
-          }
-          return (
-            <div style={{ marginBottom: '16px' }}>
-              <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
-              {!showPinForm ? (
-                <div onClick={() => setShowPinForm(true)} style={{ marginTop: '14px', textAlign: 'center', fontSize: '13px', color: gMuted, cursor: 'pointer', textDecoration: 'underline' }}>Existing account (name + PIN)</div>
+
+              {googlePending ? (
+                <div className="lg-field" style={{ marginBottom: '4px' }}>
+                  <div style={{ fontFamily: "'Cinzel', serif", fontSize: '15px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>{googleLinkMode ? 'Link your account' : 'Pick your game name'}</div>
+                  {googlePending.email && <div className="lg-sub" style={S.muted}>Signed in with Google ({googlePending.email})</div>}
+                </div>
               ) : (
-                <div style={{ margin: '14px 0 0', textAlign: 'center', fontSize: '12px', color: gMuted }}>
-                  {isAndroidApp() ? '' : 'or use a username and PIN'}
+                <div className="lg-field" style={{ marginBottom: pinFormVisible ? '10px' : '0' }}>
+                  <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
+                  {!showPinForm ? (
+                    <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Existing account (name + PIN)</div>
+                  ) : (
+                    !isAndroidApp() && <div className="lg-or" style={{ ...S.muted, marginTop: '8px' }}>or use a username and PIN</div>
+                  )}
                 </div>
               )}
-            </div>
-          );
-        })()}
-
-        {showPinForm && !googlePending && (<>
-        {/* Tab selector for Returning/New Player */}
-        <div className={isCyberpunk ? 'cp-login-tabs' : ''} style={(isIrish || isArabian) ? {
-          display: 'flex',
-          marginBottom: '20px',
-          background: 'linear-gradient(180deg, rgba(13,24,41,0.9) 0%, rgba(6,10,22,0.95) 100%)',
-          border: '1px solid rgba(201,162,39,0.3)',
-          borderRadius: '4px',
-          overflow: 'hidden',
-          boxShadow: 'inset 0 1px 0 rgba(201,162,39,0.12), 0 2px 4px rgba(0,0,0,0.6)'
-        } : isCyberpunk ? {} : {
-          display: 'flex',
-          marginBottom: '24px',
-          borderRadius: '8px',
-          overflow: 'hidden',
-          border: '2px solid #2d8f5f'
-        }}>
-          <button
-            onClick={() => {
-              setMode('login');
-              setConfirmPin('');
-              setShowAvatarPicker(false);
-              setError(null);
-            }}
-            className={isCyberpunk ? `cp-login-tab${mode === 'login' ? ' active' : ''}` : ''}
-            style={(isIrish || isArabian) ? {
-              flex: 1,
-              padding: '10px 8px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '1px',
-              border: 'none',
-              cursor: 'pointer',
-              background: mode === 'login' ? 'linear-gradient(180deg, rgba(201,162,39,0.22) 0%, rgba(201,162,39,0.1) 100%)' : 'transparent',
-              color: mode === 'login' ? '#f6d778' : 'rgba(201,162,39,0.5)',
-              boxShadow: mode === 'login' ? 'inset 0 1px 0 rgba(201,162,39,0.3)' : 'none'
-            } : isCyberpunk ? {} : {
-              flex: 1,
-              padding: '12px 16px',
-              fontSize: '14px',
-              fontWeight: 'bold',
-              border: 'none',
-              cursor: 'pointer',
-              background: mode === 'login' ? '#2d8f5f' : 'white',
-              color: mode === 'login' ? 'white' : '#2d8f5f',
-              transition: 'all 0.2s'
-            }}
-          >
-            Returning Player
-          </button>
-          <button
-            onClick={() => {
-              setMode('register');
-              setPin('');
-              setError(null);
-            }}
-            className={isCyberpunk ? `cp-login-tab${mode === 'register' ? ' active' : ''}` : ''}
-            style={(isIrish || isArabian) ? {
-              flex: 1,
-              padding: '10px 8px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '1px',
-              border: 'none',
-              borderLeft: '1px solid rgba(201,162,39,0.3)',
-              cursor: 'pointer',
-              background: mode === 'register' ? 'linear-gradient(180deg, rgba(201,162,39,0.22) 0%, rgba(201,162,39,0.1) 100%)' : 'transparent',
-              color: mode === 'register' ? '#f6d778' : 'rgba(201,162,39,0.5)',
-              boxShadow: mode === 'register' ? 'inset 0 1px 0 rgba(201,162,39,0.3)' : 'none'
-            } : isCyberpunk ? {} : {
-              flex: 1,
-              padding: '12px 16px',
-              fontSize: '14px',
-              fontWeight: 'bold',
-              border: 'none',
-              borderLeft: '2px solid #2d8f5f',
-              cursor: 'pointer',
-              background: mode === 'register' ? '#2d8f5f' : 'white',
-              color: mode === 'register' ? 'white' : '#2d8f5f',
-              transition: 'all 0.2s'
-            }}
-          >
-            New Player
-          </button>
-        </div>
-        </>)}
-
-        {!googlePending && error && (
-          <div className={isCyberpunk ? 'cp-login-error' : ''} style={(isIrish || isArabian) ? {
-            background: 'rgba(168,24,36,0.12)',
-            border: '1px solid rgba(168,24,36,0.55)',
-            borderRadius: '3px',
-            padding: '9px 12px',
-            marginBottom: '14px',
-            color: '#e8a0a8',
-            fontSize: '13px',
-            fontStyle: 'italic'
-          } : isCyberpunk ? {} : {
-            background: '#ffebee',
-            border: '2px solid #f44336',
-            padding: '12px',
-            borderRadius: '6px',
-            marginBottom: '16px',
-            color: '#c62828',
-            fontSize: '14px'
-          }}>
-            {error}
-          </div>
-        )}
-
-        {showPinForm && !googlePending && (<>
-        {/* Username input */}
-        <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-          <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-            display: 'block',
-            marginBottom: '4px',
-            fontFamily: 'Cinzel, serif',
-            fontSize: '10px',
-            fontWeight: 700,
-            letterSpacing: '2px',
-            textTransform: 'uppercase',
-            color: 'rgba(201,162,39,0.75)'
-          } : isCyberpunk ? {} : {
-            display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-          }}>
-            {mode === 'register' ? 'Choose a Username' : 'Your Username'}
-          </label>
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder={mode === 'register' ? "Choose a username" : "Enter your username"}
-            className={isCyberpunk ? 'cp-login-input' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '10px 12px',
-              fontSize: '16px',
-              fontFamily: 'Merriweather, serif',
-              color: '#f5eedc',
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              outline: 'none',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '12px',
-              fontSize: '16px',
-              border: '2px solid #ddd',
-              borderRadius: '6px'
-            }}
-            autoFocus
-            maxLength={20}
-            disabled={loading}
-          />
-        </div>
-
-        {/* PIN input */}
-        <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-          <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-            display: 'block',
-            marginBottom: '4px',
-            fontFamily: 'Cinzel, serif',
-            fontSize: '10px',
-            fontWeight: 700,
-            letterSpacing: '2px',
-            textTransform: 'uppercase',
-            color: 'rgba(201,162,39,0.75)'
-          } : isCyberpunk ? {} : {
-            display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-          }}>
-            {mode === 'register' ? 'Choose a 4-Digit PIN' : 'Your 4-Digit PIN'}
-          </label>
-          <input
-            type="password"
-            value={pin}
-            onChange={(e) => handlePinInput(e.target.value, setPin)}
-            placeholder="••••"
-            className={isCyberpunk ? 'cp-login-input' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '10px 12px',
-              fontSize: '16px',
-              fontFamily: 'Merriweather, serif',
-              color: '#f6d778',
-              fontWeight: 900,
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              outline: 'none',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)',
-              textAlign: 'center',
-              letterSpacing: '14px',
-              paddingLeft: '26px'
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '12px',
-              fontSize: '24px',
-              border: '2px solid #ddd',
-              borderRadius: '6px',
-              letterSpacing: '8px',
-              textAlign: 'center'
-            }}
-            maxLength={4}
-            disabled={loading}
-            onKeyPress={(e) => {
-              if (e.key === 'Enter' && mode === 'login' && pin.length === 4) {
-                handleLogin();
-              }
-            }}
-          />
-        </div>
-
-        {/* Confirm PIN (registration only) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={isIrish ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,74,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Confirm PIN
-            </label>
-            <input
-              type="password"
-              value={confirmPin}
-              onChange={(e) => handlePinInput(e.target.value, setConfirmPin)}
-              placeholder="••••"
-              className={isCyberpunk ? 'cp-login-input' : ''}
-              style={(isIrish || isArabian) ? {
-                width: '100%',
-                padding: '10px 12px',
-                fontSize: '16px',
-                fontFamily: 'Merriweather, serif',
-                color: '#f6d778',
-                fontWeight: 900,
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-                border: '1px solid rgba(201,162,39,0.3)',
-                borderRadius: '3px',
-                outline: 'none',
-                boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)',
-                textAlign: 'center',
-                letterSpacing: '14px',
-                paddingLeft: '26px'
-              } : isCyberpunk ? {} : {
-                width: '100%',
-                padding: '12px',
-                fontSize: '24px',
-                border: '2px solid #ddd',
-                borderRadius: '6px',
-                letterSpacing: '8px',
-                textAlign: 'center'
-              }}
-              maxLength={4}
-              disabled={loading}
-            />
-          </div>
-        )}
-
-        {/* Email (registration only, required) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: (isIrish || isArabian) ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,39,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Email <span style={(isIrish || isArabian) ? {
-                fontFamily: 'Inter, sans-serif',
-                fontSize: '9px',
-                fontWeight: 400,
-                color: 'rgba(201,162,39,0.4)',
-                letterSpacing: 0,
-                textTransform: 'none',
-                marginLeft: '6px'
-              } : {
-                fontWeight: 'normal', color: '#888', fontSize: '12px'
-              }}>(required)</span>
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={isCyberpunk ? 'cp-login-input' : ''}
-              style={(isIrish || isArabian) ? {
-                width: '100%',
-                padding: '10px 12px',
-                fontSize: '16px',
-                fontFamily: 'Merriweather, serif',
-                color: '#f5eedc',
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-                border: '1px solid rgba(201,162,39,0.3)',
-                borderRadius: '3px',
-                outline: 'none',
-                boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-              } : isCyberpunk ? {} : {
-                width: '100%',
-                padding: '12px',
-                fontSize: '16px',
-                border: '2px solid #ddd',
-                borderRadius: '6px'
-              }}
-              disabled={loading}
-            />
-            <div className="login-hint" style={(isIrish || isArabian) ? {
-              fontSize: '10px',
-              color: 'rgba(201,162,39,0.4)',
-              marginTop: '3px',
-              fontStyle: 'italic'
-            } : {
-              fontSize: '11px', color: '#888', marginTop: '4px'
-            }}>
-              For game updates, notices, and the occasional survey. Never shared.
-            </div>
-          </div>
-        )}
-
-        {/* Avatar selection (registration only) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: (isIrish || isArabian) ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,39,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Choose Avatar
-            </label>
-            <div style={(isIrish || isArabian) ? {
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '9px 11px',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              cursor: 'pointer',
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-            } : {
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '12px',
-              border: '2px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              background: '#f5f5f5'
-            }}
-            onClick={() => setShowAvatarPicker(!showAvatarPicker)}
-            >
-              <div style={{ fontSize: '28px', lineHeight: 1 }}>
-                {getAvatarById(selectedAvatar).emoji}
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={(isIrish || isArabian) ? {
-                  fontFamily: 'Merriweather, serif',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#f5eedc'
-                } : {
-                  fontSize: '14px', fontWeight: 'bold'
-                }}>
-                  {getAvatarById(selectedAvatar).name}
-                </div>
-                <div style={(isIrish || isArabian) ? {
-                  fontSize: '10px',
-                  color: 'rgba(201,162,39,0.5)',
-                  marginTop: '2px'
-                } : {
-                  fontSize: '12px', color: '#666'
-                }}>
-                  Tap to change
-                </div>
-              </div>
+              {!hasRight && error && <div style={{ ...S.error, marginTop: '12px' }}>{error}</div>}
             </div>
 
-            {showAvatarPicker && (
-              <div style={(isIrish || isArabian) ? {
-                marginTop: '8px',
-                padding: '10px',
-                border: '1px solid rgba(201,162,39,0.22)',
-                borderRadius: '3px',
-                maxHeight: '160px',
-                overflowY: 'auto',
-                background: 'rgba(6,10,22,0.95)'
-              } : {
-                marginTop: '12px',
-                padding: '12px',
-                border: '2px solid #ddd',
-                borderRadius: '6px',
-                maxHeight: '200px',
-                overflowY: 'auto',
-                background: 'white'
-              }}>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
-                  gap: (isIrish || isArabian) ? '5px' : '8px'
-                }}>
-                  {AVATARS.map(avatar => (
-                    <div
-                      key={avatar.id}
-                      onClick={() => {
-                        setSelectedAvatar(avatar.id);
-                        setShowAvatarPicker(false);
-                      }}
-                      style={(isIrish || isArabian) ? {
-                        fontSize: '26px',
-                        padding: '5px',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        borderRadius: '3px',
-                        border: selectedAvatar === avatar.id ? '1px solid rgba(201,162,39,0.55)' : '1px solid transparent',
-                        background: selectedAvatar === avatar.id ? 'rgba(201,162,39,0.15)' : 'transparent'
-                      } : {
-                        fontSize: '32px',
-                        padding: '8px',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        borderRadius: '6px',
-                        border: selectedAvatar === avatar.id ? '2px solid #2d8f5f' : '2px solid transparent',
-                        background: selectedAvatar === avatar.id ? '#e8f5e9' : 'white',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      {avatar.emoji}
+            {hasRight && (
+              <div className="lg-right">
+                {error && <div style={S.error}>{error}</div>}
+
+                {googlePending ? (
+                  googleLinkMode ? (
+                    <>
+                      {usernameRow(false, 'Your existing username')}
+                      <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>{pinField('4-digit PIN', pin, setPin, null)}</div>
+                      <button onClick={handleGoogleLinkExisting} disabled={loading || !username.trim() || pin.length !== 4} style={S.primary(loading || !username.trim() || pin.length !== 4)}>{loading ? 'Linking...' : 'Link and sign in'}</button>
+                      <div onClick={() => { setGoogleLinkMode(false); setError(null); setPin(''); }} style={{ ...S.link, marginTop: '10px' }}>Back - I am new here</div>
+                    </>
+                  ) : (
+                    <>
+                      {usernameRow(true, 'Choose a username')}
+                      <div style={{ height: '2px' }} />
+                      <button onClick={handleGoogleCreate} disabled={loading || !username.trim()} style={S.primary(loading || !username.trim())}>{loading ? 'Creating...' : 'Join the Room'}</button>
+                      <div onClick={() => { setGoogleLinkMode(true); setError(null); setUsername(''); }} style={{ ...S.link, marginTop: '12px' }}>I already have a username + PIN account</div>
+                    </>
+                  )
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', marginBottom: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,162,74,0.3)', borderRadius: '6px', overflow: 'hidden' }}>
+                      <button onClick={() => { setMode('login'); setConfirmPin(''); setShowAvatarPicker(false); setError(null); }} style={tabStyle(mode === 'login', true)}>Returning Player</button>
+                      <button onClick={() => { setMode('register'); setPin(''); setError(null); }} style={tabStyle(mode === 'register', false)}>New Player</button>
                     </div>
-                  ))}
-                </div>
+                    {usernameRow(mode === 'register', mode === 'register' ? 'Choose a username' : 'Your username')}
+                    {mode === 'login' ? (
+                      <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>{pinField('4-digit PIN', pin, setPin, () => { if (pin.length === 4) handleLogin(); })}</div>
+                    ) : (
+                      <>
+                        <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                          {pinField('PIN', pin, setPin, null)}
+                          {pinField('Confirm PIN', confirmPin, setConfirmPin, null)}
+                        </div>
+                        <div className="lg-field" style={{ marginBottom: '12px' }}>
+                          <label className="lg-label" style={S.label}>Email <span style={{ fontSize: '11px', color: 'rgba(201,162,74,0.5)' }}>(required)</span></label>
+                          <input className="lg-input" aria-label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email (required)" disabled={loading} style={S.input} />
+                          <div className="login-hint" style={{ fontSize: '10px', color: 'rgba(201,162,74,0.45)', marginTop: '3px', fontStyle: 'italic' }}>For game updates, notices, and the occasional survey. Never shared.</div>
+                        </div>
+                      </>
+                    )}
+                    {mode === 'login' ? (
+                      <button onClick={handleLogin} disabled={!canLogin} style={S.primary(!canLogin)}>{loading ? 'Logging in...' : 'Enter the Room'}</button>
+                    ) : (
+                      <button onClick={handleRegister} disabled={!canRegister} style={S.primary(!canRegister)}>{loading ? 'Creating Account...' : 'Join the Room'}</button>
+                    )}
+                    <div className="lg-foot" style={{ ...S.muted, marginTop: '10px', fontSize: '11px' }}>
+                      {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
+                    </div>
+                  </>
+                )}
+                {googlePending && (
+                  <div onClick={() => { setGooglePending(null); setGoogleLinkMode(false); setError(null); setShowAvatarPicker(false); }} style={{ ...S.link, marginTop: '8px', fontSize: '12px', opacity: 0.8 }}>Cancel</div>
+                )}
               </div>
             )}
           </div>
-        )}
 
-        {/* Action button - single button based on mode */}
-        {mode === 'login' ? (
-          <button
-            onClick={handleLogin}
-            disabled={loading || !username.trim() || pin.length !== 4}
-            className={isCyberpunk ? 'cp-login-btn-primary' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '13px 16px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '13px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: '#0d1829',
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a227 45%, #8a6010 100%)',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: (loading || !username.trim() || pin.length !== 4) ? 'not-allowed' : 'pointer',
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.7), 0 3px 0 rgba(0,0,0,0.5), 0 5px 20px rgba(201,162,39,0.3), inset 0 1px 0 rgba(255,245,200,0.5)',
-              marginTop: '6px',
-              opacity: (loading || !username.trim() || pin.length !== 4) ? 0.35 : 1
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '14px',
-              fontSize: '16px',
-              background: (loading || !username.trim() || pin.length !== 4) ? '#ccc' : '#2d8f5f',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: (loading || !username.trim() || pin.length !== 4) ? 'not-allowed' : 'pointer',
-              fontWeight: 'bold'
-            }}
-          >
-            {loading ? 'Logging in...' : (isIrish ? 'Enter the Room' : isCyberpunk ? 'JACK IN' : isArabian ? 'Enter the Palace' : 'Login')}
-          </button>
-        ) : (
-          <button
-            onClick={handleRegister}
-            disabled={loading || !username.trim() || pin.length !== 4 || pin !== confirmPin}
-            className={isCyberpunk ? 'cp-login-btn-primary' : ''}
-            style={isIrish ? {
-              width: '100%',
-              padding: '13px 16px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '13px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: '#1a0e03',
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #9a7630 100%)',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 'not-allowed' : 'pointer',
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.6), 0 3px 0 rgba(0,0,0,0.5), 0 5px 15px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,245,200,0.6)',
-              marginTop: '6px',
-              opacity: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 0.35 : 1
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '14px',
-              fontSize: '16px',
-              background: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? '#ccc' : '#2d8f5f',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 'not-allowed' : 'pointer',
-              fontWeight: 'bold'
-            }}
-          >
-            {loading ? 'Creating Account...' : (isIrish ? 'Join the Room' : isCyberpunk ? 'CREATE PROFILE' : 'Create Account')}
-          </button>
-        )}
-
-        <p className={isCyberpunk ? 'cp-login-link' : ''} style={isIrish ? {
-          marginTop: '14px',
-          fontSize: '11px',
-          color: 'rgba(201,162,74,0.4)',
-          textAlign: 'center',
-          fontStyle: 'italic'
-        } : isCyberpunk ? {} : {
-          marginTop: '16px',
-          fontSize: '12px',
-          color: '#999',
-          textAlign: 'center'
-        }}>
-          {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
-        </p>
-        </>)}
-      </div>
+          {showAvatarPicker && (
+            <div style={{ position: 'absolute', inset: 0, zIndex: 5, background: 'rgba(12,6,2,0.98)', borderRadius: '6px', padding: '14px', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: '14px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '8px' }}>Choose avatar</div>
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '5px', alignContent: 'start' }}>
+                {AVATARS.map(av => (
+                  <div key={av.id} onClick={() => { setSelectedAvatar(av.id); setShowAvatarPicker(false); }}
+                    style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '5px', border: selectedAvatar === av.id ? '1px solid rgba(246,215,120,0.7)' : '1px solid transparent', background: selectedAvatar === av.id ? 'rgba(201,162,74,0.2)' : 'transparent' }}>{av.emoji}</div>
+                ))}
+              </div>
+              <div onClick={() => setShowAvatarPicker(false)} style={{ ...S.link, marginTop: '8px', fontSize: '12px' }}>Cancel</div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

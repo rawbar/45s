@@ -39,23 +39,21 @@
     html { height: 100%; height: -webkit-fill-available; }
     body { font-family: 'Palatino Linotype', Palatino, Georgia, serif; overflow: hidden; width: 100%; height: 100%; height: -webkit-fill-available; }
     #root { height: 100%; overflow: hidden; }
-    /* Short phones: compact the login/register screen so it fits without scrolling */
+    /* Login: designed to fit on ONE screen with no scrolling. Overflow still scrolls as a last resort. */
+    .login-screen .lg-cols { display: block; }
+    .login-screen input:-webkit-autofill { -webkit-text-fill-color: #f5eedc; -webkit-box-shadow: 0 0 0 1000px #1a1208 inset; caret-color: #f5eedc; }
     @media (max-height: 780px) {
       .login-screen { padding: 8px !important; }
-      .login-screen .login-hint,
-      .login-screen .irish-login-title-rule > div:nth-child(n+2),
-      .login-screen .login-title-block > div:nth-child(n+2),
-      .login-screen > div > div p { display: none !important; }
-      .login-screen .login-title-block { margin-bottom: 6px !important; }
-      .login-screen .irish-login-title-rule { margin-bottom: 6px !important; }
-      .login-screen div:has(> label) { margin-bottom: 8px !important; }
-      .login-screen label { margin-bottom: 2px !important; }
-      .login-screen input { padding-top: 6px !important; padding-bottom: 6px !important; font-size: 16px !important; }
-      .login-screen .irish-login-felt, .login-screen .an-login-felt { padding: 14px 18px 14px !important; }
-      .login-screen .cp-login-title { margin-bottom: 4px !important; }
-      .login-screen .cp-login-card { padding: 16px !important; }
-      .login-screen > div[style*="border-radius: 12px"] { padding: 18px !important; }
-      .login-screen div[style*="display: flex"]:has(> button) { margin-bottom: 10px !important; }
+      .login-screen .login-hint, .login-screen .lg-sub, .login-screen .lg-label { display: none !important; }
+      .login-screen .irish-login-title-rule { margin-bottom: 8px !important; padding-bottom: 8px !important; }
+      .login-screen .lg-title { font-size: 34px !important; letter-spacing: 6px !important; }
+      .login-screen .lg-field { margin-bottom: 8px !important; }
+      .login-screen .lg-input { padding-top: 9px !important; padding-bottom: 9px !important; }
+      .login-screen .irish-login-felt { padding: 14px 16px 12px !important; }
+    }
+    @media (max-height: 600px) {
+      .login-screen .lg-foot, .login-screen .lg-or { display: none !important; }
+      .login-screen .lg-title { font-size: 28px !important; }
     }
     .fs-screen { height: 100vh; height: -webkit-fill-available; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -2718,11 +2716,10 @@
     box-shadow: 0 0 0 1px rgba(0,0,0,0.9), 0 16px 50px rgba(0,0,0,0.75), inset 0 1px 0 rgba(246,215,120,0.5);
   }
   .theme-irish .irish-login-felt {
-    background-color: #13572a;
-    background-image: radial-gradient(circle, rgba(255,255,255,0.055) 1px, transparent 1px), radial-gradient(ellipse 90% 40% at 50% -10%, rgba(31,122,63,0.6) 0%, transparent 70%);
-    background-size: 6px 6px, 100% 100%;
+    background: rgba(12,6,2,0.97);
+    background-image: radial-gradient(ellipse 90% 40% at 50% -10%, rgba(201,162,74,0.14) 0%, transparent 70%);
     border-radius: 6px;
-    box-shadow: inset 0 2px 12px rgba(0,0,0,0.5), inset 0 -2px 8px rgba(0,0,0,0.3);
+    box-shadow: inset 0 2px 12px rgba(0,0,0,0.6), inset 0 -2px 8px rgba(0,0,0,0.4);
   }
   .theme-irish .irish-login-title-rule {
     text-align: center;
@@ -3481,7 +3478,7 @@
 </head>
 <body>
   <div id="root"></div>
-  <script defer src="app.js?v=9df93b02"></script>
+  <script defer src="app.js?v=3481450a"></script>
 <script>(function(){
   var el=null;
   function show(){
