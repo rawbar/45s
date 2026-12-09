@@ -3484,11 +3484,66 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.157';
+const VERSION = '2.31.159';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
 // had no logout.
+// v2.31.159: Google sign-in. The website uses Google Identity Services; the
+// Android app (WebView) injects window.Android45s and does the native sign-in,
+// then calls window.__45sGoogle.onToken(idToken). Either way the server
+// (googleLogin / googleCreateAccount / googleLink) verifies the ID token.
+const GOOGLE_WEB_CLIENT_ID = '990751272438-aboq5malrl1kckm8v3lso77h76u9gcom.apps.googleusercontent.com';
+const isAndroidApp = () => typeof window !== 'undefined' && !!window.Android45s;
+let _gsiLoading = null;
+function loadGsi() {
+  if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
+  if (_gsiLoading) return _gsiLoading;
+  _gsiLoading = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => { _gsiLoading = null; reject(new Error('gsi load failed')); };
+    document.head.appendChild(s);
+  });
+  return _gsiLoading;
+}
+function GoogleSignInButton({ onToken, onError }) {
+  const boxRef = useRef(null);
+  const cb = useRef({ onToken, onError });
+  cb.current = { onToken, onError };
+  const android = isAndroidApp();
+  useEffect(() => {
+    if (android) {
+      window.__45sGoogle = {
+        onToken: (t) => cb.current.onToken(t),
+        onError: (m) => cb.current.onError && cb.current.onError(m)
+      };
+      return () => { delete window.__45sGoogle; };
+    }
+    let cancelled = false;
+    loadGsi().then(() => {
+      if (cancelled || !boxRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_WEB_CLIENT_ID,
+        callback: (r) => cb.current.onToken(r.credential)
+      });
+      window.google.accounts.id.renderButton(boxRef.current, { theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill', width: 260 });
+    }).catch(() => { if (cb.current.onError) cb.current.onError('Could not load Google sign-in.'); });
+    return () => { cancelled = true; };
+  }, [android]);
+  if (android) {
+    return (
+      <button onClick={() => { try { window.Android45s.signIn(); } catch (e) { if (onError) onError('Google sign-in is unavailable.'); } }}
+        style={{ width: '100%', padding: '13px 16px', borderRadius: '999px', border: 'none', background: '#1a73e8', color: '#fff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' }}>
+        Continue with Google
+      </button>
+    );
+  }
+  return <div ref={boxRef} style={{ display: 'flex', justifyContent: 'center', minHeight: '44px' }} />;
+}
+
 function AccountSection({ accent, text, border }) {
   const doLogout = () => {
     if (window.confirm('Log out? You will need to sign in again.')) {
@@ -3496,9 +3551,55 @@ function AccountSection({ accent, text, border }) {
       window.location.reload();
     }
   };
+  // v2.31.159: let a name+PIN player link a Google account (needs their PIN).
+  const uid = localStorage.getItem('45s_userId') || localStorage.getItem('userId');
+  const uname = localStorage.getItem('45s_username') || localStorage.getItem('playerName');
+  const [linked, setLinked] = useState(null);
+  const [linkToken, setLinkToken] = useState(null);
+  const [linkPin, setLinkPin] = useState('');
+  const [linkMsg, setLinkMsg] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  useEffect(() => {
+    if (!uid) return;
+    database.ref('users/' + uid + '/googleLinked').once('value')
+      .then(s => setLinked(!!s.val())).catch(() => setLinked(false));
+  }, [uid]);
+  const doLink = async () => {
+    setLinkBusy(true); setLinkMsg('');
+    try {
+      await googleLinkFn({ idToken: linkToken, username: uname, pin: linkPin });
+      setLinked(true); setLinkToken(null); setLinkPin('');
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/permission-denied') setLinkMsg('Incorrect PIN.');
+      else if (code === 'functions/already-exists') setLinkMsg('That Google account is already linked to another player.');
+      else if (code === 'functions/resource-exhausted') setLinkMsg('Too many attempts. Try again later.');
+      else if (code === 'functions/unauthenticated') { setLinkMsg('Google sign-in expired. Please try again.'); setLinkToken(null); }
+      else setLinkMsg('Could not link. Please try again.');
+    }
+    setLinkBusy(false);
+  };
   return (
     <div style={{ marginBottom: '20px' }}>
       <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '1.5px', color: accent, textTransform: 'uppercase', marginBottom: '10px', opacity: 0.8 }}>Account</div>
+      {linked === false && uid && (
+        <div style={{ marginBottom: '12px', padding: '10px', borderRadius: '6px', border: '1px solid ' + border }}>
+          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>Link your Google account so you can sign in with Google and keep your stats.</div>
+          {!linkToken ? (
+            <GoogleSignInButton onToken={setLinkToken} onError={setLinkMsg} />
+          ) : (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input type="password" inputMode="numeric" maxLength={4} value={linkPin} placeholder="Your PIN"
+                onChange={(e) => { if (/^\d{0,4}$/.test(e.target.value)) setLinkPin(e.target.value); }}
+                style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid ' + border, background: 'rgba(0,0,0,0.25)', color: text, fontSize: '16px' }} />
+              <button onClick={doLink} disabled={linkBusy || linkPin.length !== 4}
+                style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', background: '#1a73e8', color: '#fff', fontWeight: 'bold', cursor: 'pointer', opacity: (linkBusy || linkPin.length !== 4) ? 0.5 : 1 }}>Link</button>
+            </div>
+          )}
+          {linkMsg && <div style={{ fontSize: '12px', color: '#ff8a80', marginTop: '6px' }}>{linkMsg}</div>}
+        </div>
+      )}
+      {linked === true && <div style={{ fontSize: '12px', color: text, opacity: 0.75, marginBottom: '10px' }}>Google account linked.</div>}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <a href="https://www.mingya45s.com/privacy.html" target="_blank" rel="noopener noreferrer"
           style={{ flex: 1, minWidth: '120px', textAlign: 'center', padding: '10px', borderRadius: '6px', border: '1px solid ' + border, color: text, textDecoration: 'none', fontSize: '13px' }}>Privacy Policy</a>
@@ -4487,6 +4588,9 @@ const database = firebase.database();
 const functions = firebase.app().functions('us-central1');
 const verifyPinFn = functions.httpsCallable('verifyPin');
 const registerPinFn = functions.httpsCallable('registerPin');
+const googleLoginFn = functions.httpsCallable('googleLogin');
+const googleCreateAccountFn = functions.httpsCallable('googleCreateAccount');
+const googleLinkFn = functions.httpsCallable('googleLink');
 // Mints an Agora RTC token bound to the channel + user. Called from
 // VoiceChat.join() before connecting to Agora — server verifies the user
 // is a player in the requested game.
@@ -5352,6 +5456,18 @@ function decideBid(hand, currentHighBid, playerIndex, dealer, teamScores, oppSco
     // own win. Bid 15 on any hand; the dealer must overbid and make 20+.
     if (!cutthroat && oppHasDealer && currentHighBid === 0 && weNeed <= 15) {
       console.log(`🚨 We need ${weNeed} - our 15 wins, bidding 15 instead of bagging the dealer`);
+      return { bid: 15, suit };
+    }
+
+    // RULE 3.6 (v2.31.158, partner mode): opponent dealer is within 15 of 120 but
+    // our own 15 does not win outright. A made 15 scores 20+ about 59% of the
+    // time, which would take us to 120; with a hand that can make 20, open 15
+    // instead of passing to bag the dealer (the dealer then has to overbid and make
+    // 20+, or defend against a bid that often wins us the game). Weak hands still
+    // pass to bag. Rig (can20 gate, theyNeed<=15): +0.27pt z=+2.43 primary /
+    // +0.26pt z=+2.31 held-out overall; comeback equity +0.75 / +0.68 (z>3.5).
+    if (!cutthroat && oppHasDealer && currentHighBid === 0 && weNeed > 15 && theyNeed <= 15 && can20At60Pct) {
+      console.log(`🚨 They need ${theyNeed} - hand can make 20, opening 15 instead of bagging the dealer`);
       return { bid: 15, suit };
     }
 
@@ -7767,6 +7883,8 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.159', date: 'Dec 2026', changes: ['Sign in with Google. New players can sign in with a Google account and pick a game name, with no PIN needed. Existing name and PIN players can keep playing and can link a Google account from Preferences. In the Android app, Google is the main sign-in.'] },
+    { version: '2.31.158', date: 'Nov 2026', changes: ['Partner games: when the opposing team has the dealer and is within 15 of winning, an AI with a hand that can make 20 now opens with a 15 instead of passing to bag the dealer. A made 15 often scores 20 or more, which can win the game for the AI team. Weak hands still pass.'] },
     { version: '2.31.157', date: 'Nov 2026', changes: ['AI defenders left with only trump on trick 4 or 5 now lead their top trump (e.g. the Jack) first instead of the lowest trump, so it can no longer lose the trick to a King held by the bidding team and win only the last one.'] },
     { version: '2.31.156', date: 'Nov 2026', changes: ['Partner games: when the opposing team has the dealer and both teams are within 15 of winning (e.g. 115-115), the AI now opens with a 15 instead of passing to bag the dealer. Our own made 15 wins the game, and passing handed the dealer a free game-winning bagged 15.'] },
     { version: '2.31.155', date: 'Nov 2026', changes: ['Preferences (gear) now has an Account section with a Log out button and a link to the Privacy Policy.'] },
@@ -8936,6 +9054,10 @@ function LoginScreen({ onLogin }) {
   const [confirmPin, setConfirmPin] = useState('');
   const [email, setEmail] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState('spade-ace');
+  // v2.31.159: Google sign-in. In the Android app the name+PIN form is hidden
+  // behind an "Existing account" link (Play reviewers + legacy players).
+  const [showPinForm, setShowPinForm] = useState(!isAndroidApp());
+  const [googlePending, setGooglePending] = useState(null); // { idToken, email } for a first-time Google user
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
@@ -9207,6 +9329,56 @@ function LoginScreen({ onLogin }) {
     }
   };
 
+  // v2.31.159: Google sign-in handlers
+  const handleGoogleToken = async (idToken) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await googleLoginFn({ idToken });
+      const d = (resp && resp.data) || {};
+      if (d.needsUsername) {
+        setGooglePending({ idToken, email: d.email || '' });
+        setLoading(false);
+        return;
+      }
+      const userId = d.uid;
+      const userSnap = await database.ref('users/' + userId).once('value');
+      const userData = userSnap.val() || {};
+      await database.ref('users/' + userId + '/lastLogin').set(Date.now());
+      localStorage.setItem('45s_username', userData.username || '');
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', userData.avatar || '');
+      onLogin(userId, userData.username || '', userData.avatar);
+    } catch (e) {
+      debug.error('Google login failed:', e);
+      setError('Google sign-in failed. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleCreate = async () => {
+    const name = username.trim();
+    if (!name) { setError('Choose a username'); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await googleCreateAccountFn({ idToken: googlePending.idToken, username: name, avatar: selectedAvatar });
+      const userId = resp && resp.data && resp.data.uid;
+      if (!userId) throw new Error('no uid');
+      localStorage.setItem('45s_username', name);
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', selectedAvatar);
+      onLogin(userId, name, selectedAvatar);
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/already-exists') setError('Username already taken');
+      else if (code === 'functions/invalid-argument') setError('That username is not allowed. Avoid . # $ [ ] /');
+      else if (code === 'functions/unauthenticated') { setError('Google sign-in expired. Please sign in again.'); setGooglePending(null); }
+      else { debug.error('Google create failed:', e); setError('Could not create account. Please try again.'); }
+      setLoading(false);
+    }
+  };
+
   // PIN input handling (only allow digits)
   const handlePinInput = (value, setter) => {
     if (/^\d{0,4}$/.test(value)) {
@@ -9384,6 +9556,48 @@ function LoginScreen({ onLogin }) {
           </h1>
         )}
 
+        {/* v2.31.159: Google sign-in */}
+        {(() => {
+          const gText = (isIrish || isArabian || isCyberpunk) ? '#f5eedc' : '#333';
+          const gMuted = (isIrish || isArabian || isCyberpunk) ? 'rgba(245,238,220,0.6)' : '#777';
+          if (googlePending) {
+            return (
+              <div style={{ marginBottom: '16px', color: gText }}>
+                <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>Welcome! Pick your game name</div>
+                {googlePending.email && <div style={{ fontSize: '12px', color: gMuted, marginBottom: '12px', textAlign: 'center' }}>Signed in with Google ({googlePending.email})</div>}
+                {error && <div style={{ background: '#ffebee', border: '2px solid #f44336', padding: '10px', borderRadius: '6px', marginBottom: '12px', color: '#c62828', fontSize: '14px' }}>{error}</div>}
+                <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Choose a username" maxLength={20} disabled={loading}
+                  style={{ width: '100%', padding: '12px', fontSize: '16px', borderRadius: '6px', border: '2px solid #ddd', boxSizing: 'border-box', marginBottom: '12px' }} />
+                <div style={{ fontSize: '12px', color: gMuted, marginBottom: '6px' }}>Choose avatar</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', maxHeight: '170px', overflowY: 'auto', padding: '6px', borderRadius: '6px', background: 'rgba(0,0,0,0.08)', marginBottom: '14px' }}>
+                  {AVATARS.map(av => (
+                    <div key={av.id} onClick={() => setSelectedAvatar(av.id)}
+                      style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '6px', border: selectedAvatar === av.id ? '2px solid #2d8f5f' : '2px solid transparent', background: selectedAvatar === av.id ? 'rgba(45,143,95,0.25)' : 'transparent' }}>{av.emoji}</div>
+                  ))}
+                </div>
+                <button onClick={handleGoogleCreate} disabled={loading || !username.trim()}
+                  style={{ width: '100%', padding: '14px', fontSize: '16px', fontWeight: 'bold', border: 'none', borderRadius: '6px', color: 'white', background: (loading || !username.trim()) ? '#999' : '#2d8f5f', cursor: (loading || !username.trim()) ? 'not-allowed' : 'pointer' }}>
+                  {loading ? 'Creating...' : 'Start playing'}
+                </button>
+                <div onClick={() => { setGooglePending(null); setError(null); }} style={{ marginTop: '12px', textAlign: 'center', fontSize: '12px', color: gMuted, cursor: 'pointer', textDecoration: 'underline' }}>Cancel</div>
+              </div>
+            );
+          }
+          return (
+            <div style={{ marginBottom: '16px' }}>
+              <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
+              {!showPinForm ? (
+                <div onClick={() => setShowPinForm(true)} style={{ marginTop: '14px', textAlign: 'center', fontSize: '13px', color: gMuted, cursor: 'pointer', textDecoration: 'underline' }}>Existing account (name + PIN)</div>
+              ) : (
+                <div style={{ margin: '14px 0 0', textAlign: 'center', fontSize: '12px', color: gMuted }}>
+                  {isAndroidApp() ? '' : 'or use a username and PIN'}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {showPinForm && !googlePending && (<>
         {/* Tab selector for Returning/New Player */}
         <div className={isCyberpunk ? 'cp-login-tabs' : ''} style={(isIrish || isArabian) ? {
           display: 'flex',
@@ -9470,8 +9684,9 @@ function LoginScreen({ onLogin }) {
             New Player
           </button>
         </div>
+        </>)}
 
-        {error && (
+        {!googlePending && error && (
           <div className={isCyberpunk ? 'cp-login-error' : ''} style={(isIrish || isArabian) ? {
             background: 'rgba(168,24,36,0.12)',
             border: '1px solid rgba(168,24,36,0.55)',
@@ -9494,6 +9709,7 @@ function LoginScreen({ onLogin }) {
           </div>
         )}
 
+        {showPinForm && !googlePending && (<>
         {/* Username input */}
         <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
           <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
@@ -9925,6 +10141,7 @@ function LoginScreen({ onLogin }) {
         }}>
           {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
         </p>
+        </>)}
       </div>
       </div>
     </div>

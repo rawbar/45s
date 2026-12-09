@@ -13,6 +13,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
 const { RtcTokenBuilder, RtcRole } = require('agora-token');
 
 admin.initializeApp();
@@ -143,3 +144,127 @@ exports.getVoiceToken = onCall(
     return { token, channel, uid: cleanUid, expiresAt: privilegeExpire * 1000 };
   },
 );
+
+
+// ---------------------------------------------------------------------------
+// Google sign-in. Clients send a Google ID token (web: Google Identity
+// Services; Android app: native Credential Manager). We verify it against our
+// Web OAuth client ID and map the stable Google subject (`sub`) to a game uid
+// in the server-only node /googleAuth/{sub} = { uid, email }.
+// ---------------------------------------------------------------------------
+const GOOGLE_WEB_CLIENT_ID =
+  '990751272438-aboq5malrl1kckm8v3lso77h76u9gcom.apps.googleusercontent.com';
+const googleClient = new OAuth2Client(GOOGLE_WEB_CLIENT_ID);
+
+async function verifyGoogleToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') {
+    throw new HttpsError('invalid-argument', 'idToken required');
+  }
+  let payload;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken, audience: GOOGLE_WEB_CLIENT_ID,
+    });
+    payload = ticket.getPayload();
+  } catch (e) {
+    throw new HttpsError('unauthenticated', 'Invalid Google sign-in.');
+  }
+  if (!payload || !payload.sub) {
+    throw new HttpsError('unauthenticated', 'Invalid Google sign-in.');
+  }
+  return {
+    sub: payload.sub,
+    email: payload.email_verified ? String(payload.email || '').toLowerCase() : '',
+  };
+}
+
+// Returns the existing account for this Google identity, or needsUsername.
+exports.googleLogin = onCall({ region: 'us-central1' }, async (req) => {
+  const g = await verifyGoogleToken(req.data && req.data.idToken);
+  const snap = await admin.database().ref('googleAuth/' + g.sub).get();
+  const rec = snap.val();
+  if (rec && rec.uid) {
+    return { ok: true, uid: rec.uid, needsUsername: false };
+  }
+  return { ok: true, uid: null, needsUsername: true, email: g.email };
+});
+
+// First-time Google user picks a username + avatar. No PIN is created.
+exports.googleCreateAccount = onCall({ region: 'us-central1' }, async (req) => {
+  const g = await verifyGoogleToken(req.data && req.data.idToken);
+  const username = String((req.data && req.data.username) || '').trim();
+  const avatar = String((req.data && req.data.avatar) || '').slice(0, 16);
+  if (!username || username.length > 20 || /[.#$\[\]\/]/.test(username)) {
+    throw new HttpsError('invalid-argument', 'Invalid username.');
+  }
+  const u = username.toLowerCase();
+  const db = admin.database();
+
+  const existing = (await db.ref('googleAuth/' + g.sub).get()).val();
+  if (existing && existing.uid) {
+    return { ok: true, uid: existing.uid, username: null };
+  }
+  if ((await db.ref('auth/' + u).get()).exists()) {
+    throw new HttpsError('already-exists', 'That username is taken.');
+  }
+  const uid = 'user_' + crypto.randomBytes(8).toString('hex').slice(0, 12);
+  const claim = await db.ref('usernames/' + u).transaction((cur) => (cur === null ? uid : undefined));
+  if (!claim.committed) {
+    // An orphaned reservation (no user record) can be reclaimed.
+    const owner = claim.snapshot.val();
+    const ownerExists = owner && (await db.ref('users/' + owner).get()).exists();
+    if (ownerExists) throw new HttpsError('already-exists', 'That username is taken.');
+    await db.ref('usernames/' + u).set(uid);
+  }
+
+  const now = Date.now();
+  await db.ref('users/' + uid).set({
+    username: u,
+    avatar,
+    email: g.email || null,
+    emailPromptShown: true,
+    createdAt: now,
+    lastLogin: now,
+    currentGame: null,
+    googleLinked: true,
+    stats: {
+      gamesPlayed: 0, gamesPlayedVsAI: 0, gamesPlayedVsHumans: 0,
+      wins: 0, winsVsAI: 0, winsVsHumans: 0,
+      winPercentage: 0, currentStreak: 0, streakType: 'W',
+    },
+  });
+  await db.ref('googleAuth/' + g.sub).set({ uid, email: g.email || null });
+  await db.ref('loggingEnabled/' + u).set(true);
+  return { ok: true, uid, username: u };
+});
+
+// Existing PIN player links their Google identity (must prove the PIN).
+exports.googleLink = onCall({ region: 'us-central1' }, async (req) => {
+  const g = await verifyGoogleToken(req.data && req.data.idToken);
+  const username = req.data && req.data.username;
+  const pin = req.data && req.data.pin;
+  if (!username || pin === undefined || pin === null || pin === '') {
+    throw new HttpsError('invalid-argument', 'username and pin required');
+  }
+  const u = String(username).toLowerCase().trim();
+  const db = admin.database();
+  const { ref, rec, now } = await checkThrottle(u);
+  const stored = (await db.ref('auth/' + u + '/pinHash').get()).val();
+  if (!stored || hashPin(username, pin) !== stored) {
+    await recordFail(ref, rec, now);
+    throw new HttpsError('permission-denied', 'Invalid username or PIN.');
+  }
+  await ref.remove();
+  const uid = (await db.ref('auth/' + u + '/uid').get()).val();
+  if (!uid) throw new HttpsError('failed-precondition', 'Account has no uid.');
+  const taken = (await db.ref('googleAuth/' + g.sub).get()).val();
+  if (taken && taken.uid && taken.uid !== uid) {
+    throw new HttpsError('already-exists', 'That Google account is already linked to another player.');
+  }
+  await db.ref('googleAuth/' + g.sub).set({ uid, email: g.email || null });
+  const updates = { googleLinked: true };
+  const hasEmail = (await db.ref('users/' + uid + '/email').get()).val();
+  if (!hasEmail && g.email) updates.email = g.email;
+  await db.ref('users/' + uid).update(updates);
+  return { ok: true, uid };
+});
