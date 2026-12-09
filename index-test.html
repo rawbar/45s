@@ -7,6 +7,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>45s Card Game - Multiplayer</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#13572a">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <!-- Firebase -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
@@ -36,6 +40,22 @@
     html { height: 100%; height: -webkit-fill-available; }
     body { font-family: 'Palatino Linotype', Palatino, Georgia, serif; overflow: hidden; width: 100%; height: 100%; height: -webkit-fill-available; }
     #root { height: 100%; overflow: hidden; }
+    /* Short phones: compact the login screen. It always scrolls (100dvh + overflow-y:auto +
+       'safe center'), so the sign-up button is reachable even if it still doesn't fit. */
+    @media (max-height: 780px) {
+      .login-screen { padding: 8px !important; }
+      .login-screen .login-hint, .login-screen .lg-sub { display: none !important; }
+      .login-screen .irish-login-title-rule { margin-bottom: 8px !important; padding-bottom: 8px !important; }
+      .login-screen .lg-title { font-size: 32px !important; letter-spacing: 6px !important; }
+      .login-screen .lg-field { margin-bottom: 8px !important; }
+      .login-screen label { margin-bottom: 2px !important; }
+      .login-screen .lg-input { padding-top: 7px !important; padding-bottom: 7px !important; }
+      .login-screen .irish-login-felt { padding: 14px 16px 14px !important; }
+    }
+    @media (max-height: 600px) {
+      .login-screen .lg-foot { display: none !important; }
+      .login-screen .lg-title { font-size: 26px !important; }
+    }
     .fs-screen { height: 100vh; height: -webkit-fill-available; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
@@ -2697,11 +2717,10 @@
     box-shadow: 0 0 0 1px rgba(0,0,0,0.9), 0 16px 50px rgba(0,0,0,0.75), inset 0 1px 0 rgba(246,215,120,0.5);
   }
   .theme-irish .irish-login-felt {
-    background-color: #13572a;
-    background-image: radial-gradient(circle, rgba(255,255,255,0.055) 1px, transparent 1px), radial-gradient(ellipse 90% 40% at 50% -10%, rgba(31,122,63,0.6) 0%, transparent 70%);
-    background-size: 6px 6px, 100% 100%;
+    background: rgba(12,6,2,0.97);
+    background-image: radial-gradient(ellipse 90% 40% at 50% -10%, rgba(201,162,74,0.14) 0%, transparent 70%);
     border-radius: 6px;
-    box-shadow: inset 0 2px 12px rgba(0,0,0,0.5), inset 0 -2px 8px rgba(0,0,0,0.3);
+    box-shadow: inset 0 2px 12px rgba(0,0,0,0.6), inset 0 -2px 8px rgba(0,0,0,0.4);
   }
   .theme-irish .irish-login-title-rule {
     text-align: center;
@@ -3462,7 +3481,135 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.140';
+const VERSION = '2.31.162';
+
+// v2.31.155: Account section for the Preferences modal (Privacy Policy link +
+// Log out). Play requires an in-app privacy policy link; the Card Room lobby
+// had no logout.
+// v2.31.159: Google sign-in. The website uses Google Identity Services; the
+// Android app (WebView) injects window.Android45s and does the native sign-in,
+// then calls window.__45sGoogle.onToken(idToken). Either way the server
+// (googleLogin / googleCreateAccount / googleLink) verifies the ID token.
+const GOOGLE_WEB_CLIENT_ID = '990751272438-aboq5malrl1kckm8v3lso77h76u9gcom.apps.googleusercontent.com';
+const isAndroidApp = () => typeof window !== 'undefined' && !!window.Android45s;
+let _gsiLoading = null;
+function loadGsi() {
+  if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
+  if (_gsiLoading) return _gsiLoading;
+  _gsiLoading = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => { _gsiLoading = null; reject(new Error('gsi load failed')); };
+    document.head.appendChild(s);
+  });
+  return _gsiLoading;
+}
+function GoogleSignInButton({ onToken, onError }) {
+  const boxRef = useRef(null);
+  const cb = useRef({ onToken, onError });
+  cb.current = { onToken, onError };
+  const android = isAndroidApp();
+  useEffect(() => {
+    if (android) {
+      window.__45sGoogle = {
+        onToken: (t) => cb.current.onToken(t),
+        onError: (m) => cb.current.onError && cb.current.onError(m)
+      };
+      return () => { delete window.__45sGoogle; };
+    }
+    let cancelled = false;
+    loadGsi().then(() => {
+      if (cancelled || !boxRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_WEB_CLIENT_ID,
+        use_fedcm_for_button: true,
+        callback: (r) => cb.current.onToken(r.credential)
+      });
+      window.google.accounts.id.renderButton(boxRef.current, { theme: 'filled_blue', size: 'large', text: 'continue_with', shape: 'pill', width: 260 });
+    }).catch(() => { if (cb.current.onError) cb.current.onError('Could not load Google sign-in.'); });
+    return () => { cancelled = true; };
+  }, [android]);
+  if (android) {
+    return (
+      <button onClick={() => { try { window.Android45s.signIn(); } catch (e) { if (onError) onError('Google sign-in is unavailable.'); } }}
+        style={{ width: '100%', padding: '13px 16px', borderRadius: '999px', border: 'none', background: '#1a73e8', color: '#fff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' }}>
+        Continue with Google
+      </button>
+    );
+  }
+  return <div ref={boxRef} style={{ display: 'flex', justifyContent: 'center', minHeight: '44px' }} />;
+}
+
+function AccountSection({ accent, text, border }) {
+  const doLogout = () => {
+    if (window.confirm('Log out? You will need to sign in again.')) {
+      ['userId', 'playerName', 'playerAvatar', '45s_username', '45s_userId', '45s_avatar'].forEach(k => localStorage.removeItem(k));
+      window.location.reload();
+    }
+  };
+  // v2.31.159: let a name+PIN player link a Google account (needs their PIN).
+  const uid = localStorage.getItem('45s_userId') || localStorage.getItem('userId');
+  const uname = localStorage.getItem('45s_username') || localStorage.getItem('playerName');
+  const [linked, setLinked] = useState(null);
+  const [linkedEmail, setLinkedEmail] = useState('');
+  const [linkToken, setLinkToken] = useState(null);
+  const [linkPin, setLinkPin] = useState('');
+  const [linkMsg, setLinkMsg] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  useEffect(() => {
+    if (!uid) return;
+    database.ref('users/' + uid).once('value')
+      .then(s => { const u = s.val() || {}; setLinked(!!u.googleLinked); setLinkedEmail(u.googleEmail || ''); })
+      .catch(() => setLinked(false));
+  }, [uid]);
+  const doLink = async () => {
+    setLinkBusy(true); setLinkMsg('');
+    try {
+      await googleLinkFn({ idToken: linkToken, username: uname, pin: linkPin });
+      try { const es = await database.ref('users/' + uid + '/googleEmail').once('value'); setLinkedEmail(es.val() || ''); } catch (_) {}
+      setLinked(true); setLinkToken(null); setLinkPin('');
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/permission-denied') setLinkMsg('Incorrect PIN.');
+      else if (code === 'functions/already-exists') setLinkMsg('That Google account is already linked to another player.');
+      else if (code === 'functions/resource-exhausted') setLinkMsg('Too many attempts. Try again later.');
+      else if (code === 'functions/unauthenticated') { setLinkMsg('Google sign-in expired. Please try again.'); setLinkToken(null); }
+      else setLinkMsg('Could not link. Please try again.');
+    }
+    setLinkBusy(false);
+  };
+  return (
+    <div style={{ marginBottom: '20px' }}>
+      <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '1.5px', color: accent, textTransform: 'uppercase', marginBottom: '10px', opacity: 0.8 }}>Account</div>
+      {linked === false && uid && (
+        <div style={{ marginBottom: '12px', padding: '10px', borderRadius: '6px', border: '1px solid ' + border }}>
+          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>Link your Google account so you can sign in with Google and keep your stats.</div>
+          {!linkToken ? (
+            <GoogleSignInButton onToken={setLinkToken} onError={setLinkMsg} />
+          ) : (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <input type="password" inputMode="numeric" maxLength={4} value={linkPin} placeholder="Your PIN"
+                onChange={(e) => { if (/^\d{0,4}$/.test(e.target.value)) setLinkPin(e.target.value); }}
+                style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid ' + border, background: 'rgba(0,0,0,0.25)', color: text, fontSize: '16px' }} />
+              <button onClick={doLink} disabled={linkBusy || linkPin.length !== 4}
+                style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', background: '#1a73e8', color: '#fff', fontWeight: 'bold', cursor: 'pointer', opacity: (linkBusy || linkPin.length !== 4) ? 0.5 : 1 }}>Link</button>
+            </div>
+          )}
+          {linkMsg && <div style={{ fontSize: '12px', color: '#ff8a80', marginTop: '6px' }}>{linkMsg}</div>}
+        </div>
+      )}
+      {linked === true && <div style={{ fontSize: '12px', color: text, opacity: 0.75, marginBottom: '10px' }}>Google account linked{linkedEmail ? ': ' + linkedEmail : '.'}</div>}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <a href="https://www.mingya45s.com/privacy.html" target="_blank" rel="noopener noreferrer"
+          style={{ flex: 1, minWidth: '120px', textAlign: 'center', padding: '10px', borderRadius: '6px', border: '1px solid ' + border, color: text, textDecoration: 'none', fontSize: '13px' }}>Privacy Policy</a>
+        <button onClick={doLogout}
+          style={{ flex: 1, minWidth: '120px', padding: '10px', borderRadius: '6px', border: '1px solid #c0392b', background: 'rgba(192,57,43,0.15)', color: '#ff8a80', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Log out</button>
+      </div>
+    </div>
+  );
+}
 const DEBUG = true; // Set to false for production
 
 // ─── Theme System ─────────────────────────────────────────────────────────────
@@ -3645,7 +3792,8 @@ function getBadgeIds(stats) {
   const totalBids = (s.bid15Made||0) + (s.bid20Made||0) + (s.bid25Made||0) + (s.bid30Made||0) + (s.baggedBidMade||0);
   if (totalBids >= 100)               ids.push('bidding_sage');
   const sb = s.bidMadeBySuit || {};
-  if (sb.H && sb.D && sb.C && sb.S)   ids.push('suite_selector');
+  // Keys are stored as suit symbols; accept legacy letter keys too.
+  if ((sb['♥']||sb.H) && (sb['♦']||sb.D) && (sb['♣']||sb.C) && (sb['♠']||sb.S)) ids.push('suite_selector');
   if ((s.bid30Made||0)>=10)           ids.push('bid_boss');
   // Drama / score edges
   if ((s.reverseSweepWins||0)>=1)     ids.push('reverse_sweep');
@@ -4441,6 +4589,9 @@ const database = firebase.database();
 const functions = firebase.app().functions('us-central1');
 const verifyPinFn = functions.httpsCallable('verifyPin');
 const registerPinFn = functions.httpsCallable('registerPin');
+const googleLoginFn = functions.httpsCallable('googleLogin');
+const googleCreateAccountFn = functions.httpsCallable('googleCreateAccount');
+const googleLinkFn = functions.httpsCallable('googleLink');
 // Mints an Agora RTC token bound to the channel + user. Called from
 // VoiceChat.join() before connecting to Agora — server verifies the user
 // is a player in the requested game.
@@ -5300,6 +5451,27 @@ function decideBid(hand, currentHighBid, playerIndex, dealer, teamScores, oppSco
       return { bid: 0, suit: null };
     }
 
+    // RULE 3.5 (partner mode only): our own 15 wins the game. When we are
+    // also within 15 of 120 (e.g. 115-115) and the opp dealer would otherwise
+    // be bagged, passing hands them a free game-winning 15 and forfeits our
+    // own win. Bid 15 on any hand; the dealer must overbid and make 20+.
+    if (!cutthroat && oppHasDealer && currentHighBid === 0 && weNeed <= 15) {
+      console.log(`🚨 We need ${weNeed} - our 15 wins, bidding 15 instead of bagging the dealer`);
+      return { bid: 15, suit };
+    }
+
+    // RULE 3.6 (v2.31.158, partner mode): opponent dealer is within 15 of 120 but
+    // our own 15 does not win outright. A made 15 scores 20+ about 59% of the
+    // time, which would take us to 120; with a hand that can make 20, open 15
+    // instead of passing to bag the dealer (the dealer then has to overbid and make
+    // 20+, or defend against a bid that often wins us the game). Weak hands still
+    // pass to bag. Rig (can20 gate, theyNeed<=15): +0.27pt z=+2.43 primary /
+    // +0.26pt z=+2.31 held-out overall; comeback equity +0.75 / +0.68 (z>3.5).
+    if (!cutthroat && oppHasDealer && currentHighBid === 0 && weNeed > 15 && theyNeed <= 15 && can20At60Pct) {
+      console.log(`🚨 They need ${theyNeed} - hand can make 20, opening 15 instead of bagging the dealer`);
+      return { bid: 15, suit };
+    }
+
     // RULE 4: Opponent has dealer - bag strategy
     // Thresholds based on 1.1M simulation data - need 85%+ to risk bidding instead of bagging
     if (oppHasDealer && currentHighBid === 0) {
@@ -5894,10 +6066,11 @@ function estimateOpponentTrump(opponentDrawCount, cardsPlayedByOpponent, trumpSu
     getTrumpRank(c, trumpSuit) >= 0
   ).length;
   
-  let estimatedStartingTrump;
-  if (opponentDrawCount >= 4) estimatedStartingTrump = 2;
-  else if (opponentDrawCount === 3) estimatedStartingTrump = 2;
-  else if (opponentDrawCount <= 2) estimatedStartingTrump = 3;
+  // v2.31.150: measured mean trump held AFTER the draw (kept trump + trump
+  // picked up from the deck), by draw count: 0->5, 1->4, 2->3, 3->3, 4+->2.
+  // The old 2/2/3 table ignored trump drawn from the deck and undercounted.
+  const _startByDraw = [5, 4, 3, 3, 2];
+  const estimatedStartingTrump = _startByDraw[Math.min(4, Math.max(0, opponentDrawCount || 0))];
   
   return Math.max(0, estimatedStartingTrump - trumpPlayedByOpponent);
 }
@@ -5932,6 +6105,19 @@ function _ctSetLocked(playerTricks, highTrumpPlayer, bidWinner, highBid, trickNu
   const bonusMax = (highTrumpPlayer === -1 || highTrumpPlayer === null || highTrumpPlayer === undefined) ? 5 : 0;
   const maxRemaining = tricksRemaining * 5 + bonusMax;
   return (pts + maxRemaining) < highBid;
+}
+
+// v2.31.151: C2 (don't overtake a fellow defender) only pays when a set is
+// nearly certain. Slack = most points the bidder could still reach minus bid,
+// counting only LATER tricks (bidder already lost the current one when C2
+// fires). C2 stays on only for 0 <= slack < 5. Rig (10k deals x2 seeds):
+// removing C2 +1.4/+1.6, this near-set form +1.1/+1.3.
+function _ctC2NearSet(playerTricks, highTrumpPlayer, bidWinner, highBid, trickNum) {
+  if (!Array.isArray(playerTricks)) return false;
+  const pts = _ctBidderRoundPts(playerTricks, highTrumpPlayer, bidWinner);
+  const bonusMax = (highTrumpPlayer === -1 || highTrumpPlayer === null || highTrumpPlayer === undefined) ? 5 : 0;
+  const slack = pts + 5 * (4 - trickNum) + bonusMax - highBid;
+  return slack >= 0 && slack < 5;
 }
 
 function _ctMadeLocked(playerTricks, highTrumpPlayer, bidWinner, highBid) {
@@ -6035,7 +6221,8 @@ function chooseCardToPlay(hand, trumpSuit, trick, leader, player, bidWinner, hig
   const _ctFellowDefenderWinning = cutthroat && !isLeadingTrick && trick.length > 0
     && _currentWinnerSeat !== bidWinner && _currentWinnerSeat !== player
     && player !== bidWinner
-    && !_ctOppAtGamePoint;
+    && !_ctOppAtGamePoint
+    && _ctC2NearSet(playerTricks, highTrumpPlayer, bidWinner, highBid, trickNum);
 
   // v2.31.100: CT-HOLDUP (B+1 hold-up on bidder offsuit lead). Cutthroat,
   // I'm seat (B+1) — clockwise-after bidder, plays 2nd. Bidder led offsuit.
@@ -6061,9 +6248,9 @@ function chooseCardToPlay(hand, trumpSuit, trick, leader, player, bidWinner, hig
     if (_huOff.length > 0 && _huTrump.length > 0) {
       const _b2 = (bidWinner + 2) % 4;
       const _b3 = (bidWinner + 3) % 4;
-      const _laterDefHasTrump =
-        (intel.players[_b2]?.estimatedTrumpRemaining || 0) >= 1 ||
-        (intel.players[_b3]?.estimatedTrumpRemaining || 0) >= 1;
+      // v2.31.149: a seat that has shown a hard trump-void has 0 trump, whatever the draw-count estimate says.
+      const _defMayHaveTrump = (q) => intel.players[q]?.trumpStatus !== 'void' && (intel.players[q]?.estimatedTrumpRemaining || 0) >= 1;
+      const _laterDefHasTrump = _defMayHaveTrump(_b2) || _defMayHaveTrump(_b3);
       if (_laterDefHasTrump) {
         const _lowOff = _huOff.reduce((lo, c) =>
           getOffSuitRank(c) < getOffSuitRank(lo) ? c : lo);
@@ -6152,6 +6339,31 @@ function chooseCardToPlay(hand, trumpSuit, trick, leader, player, bidWinner, hig
         getOffSuitRank(c) < getOffSuitRank(lo) ? c : lo);
       console.log('BIDDER_5J_T3_OFF_T1LO: P' + (player + 1) + ' has 5+J <=3 trump, partner drew ' + _b5PartnerDrew + ' -- lead ' + _b5Low.id + ' (lowest offsuit trick 1)');
       return _b5Low;
+    }
+  }
+
+  // BIDDER_J_NO5_OFFSUIT_FIRST (v2.31.144, user-derived 2026-10-13): bidder holds
+  // the J of trump WITHOUT the 5 (<=3 trumps), bid is the minimum 15 (the
+  // dealer's bag), partner drew 3+ cards, trick 1. Lead the lowest offsuit
+  // first instead of the J: the J is worth more held back to beat the A of
+  // trump when partner's K is overtaken, and partner gets a chance to ruff.
+  // Mirrors BIDDER_5J_T3_OFF_T1LO for a J-only hand. Gated to bid 15: at bid 20
+  // the J+1-trump hand got worse in the rig. Rig (targeted, 20k deals/cell,
+  // bid 15): J-only +1.3/+1.8, J+1 +2.3/+2.7, J+2 +1.6/+1.3 pts make-rate
+  // (primary/held-out).
+  if (!cutthroat && isLeadingTrick && player === bidWinner && trickNum === 0
+      && highBid <= 15 && !_pmSweep) {
+    const _bjTrumps = playable.filter(c => getTrumpRank(c, trumpSuit) >= 0);
+    const _bjNonTrumps = playable.filter(c => getTrumpRank(c, trumpSuit) < 0);
+    const _bjPartnerDrew = cardsDrawn ? (cardsDrawn[(player + 2) % 4] || 0) : 0;
+    if (_bjTrumps.length >= 1 && _bjTrumps.length <= 3 && _bjNonTrumps.length > 0
+        && _bjTrumps.some(c => c.rank === 'J' && c.suit === trumpSuit)
+        && !_bjTrumps.some(c => c.rank === '5')
+        && _bjPartnerDrew >= 3) {
+      const _bjLow = _bjNonTrumps.reduce((lo, c) =>
+        getOffSuitRank(c) < getOffSuitRank(lo) ? c : lo);
+      console.log('BIDDER_J_NO5_OFFSUIT_FIRST: P' + (player + 1) + ' has J of trump (no 5), bid ' + highBid + ', partner drew ' + _bjPartnerDrew + ' -- lead ' + _bjLow.id + ' (lowest offsuit trick 1)');
+      return _bjLow;
     }
   }
 
@@ -6323,8 +6535,32 @@ function chooseCardToPlay(hand, trumpSuit, trick, leader, player, bidWinner, hig
             const isPartnerOfBidder = player !== bidWinner;
             const bidderTrumpEst = intel.players[bidWinner]?.estimatedTrumpRemaining || 0;
             const bidderVoid = knownVoids && knownVoids[bidWinner]?.trump === true;
-            const oppsOut = (intel.players[pOpp1Idx]?.estimatedTrumpRemaining || 0) === 0 &&
-                            (intel.players[pOpp2Idx]?.estimatedTrumpRemaining || 0) === 0;
+            // v2.31.145: the draw-count estimate ignores what an opponent has SHOWN.
+            // Count a seat as out of trump if it is known void, if the only top-3 trump it
+            // could be hiding after a renege are cards I hold / that have fallen, or if its
+            // lose_floor (it played its lowest trump and lost) leaves no unplayed trump it
+            // could hold outside my own hand.
+            const _pbsMine = new Set((hand || []).map(c => c.id));
+            const _pbsSeen = new Set((cardsPlayed || []).map(c => c.id));
+            const _pbsOppOut = (i) => {
+              if ((intel.players[i]?.estimatedTrumpRemaining || 0) === 0) return true;
+              const kv = (knownVoids && knownVoids[i]) || {};
+              if (kv.trump === true) return true;
+              if (kv.trump === 'reneging' && Array.isArray(kv.possibleTrump) &&
+                  kv.possibleTrump.every(id => _pbsMine.has(id) || _pbsSeen.has(id))) return true;
+              const lf = kv.lose_floor || 0;
+              if (lf > 0) {
+                for (const s of ['♠', '♥', '♦', '♣']) {
+                  for (const r of ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']) {
+                    const id = r + s;
+                    if (getTrumpRank({ rank: r, suit: s, id }, trumpSuit) >= lf && !_pbsSeen.has(id) && !_pbsMine.has(id)) return false;
+                  }
+                }
+                return true;
+              }
+              return false;
+            };
+            const oppsOut = _pbsOppOut(pOpp1Idx) && _pbsOppOut(pOpp2Idx);
             const offsuitCards = playable.filter(c => getTrumpRank(c, trumpSuit) < 0);
             if (isPartnerOfBidder && !bidderVoid && bidderTrumpEst > 0 && oppsOut && offsuitCards.length > 0 && !_pmSweep) {
               const lowestOffsuit = offsuitCards.reduce((a, b) =>
@@ -6510,7 +6746,14 @@ if (isBidder && isLeading) {
   const oppsEstimatedOutOfTrump =
     (intel.players[opp1Idx]?.estimatedTrumpRemaining || 0) === 0 &&
     (intel.players[opp2Idx]?.estimatedTrumpRemaining || 0) === 0;
-  const _allVoidHardFlag = knownOutOfTrump && [0,1,2,3].filter(i => i !== player).every(i => knownOutOfTrump[i]);
+  // ALLVOID-TRUE-VOIDS-ONLY (v2.31.143, user-derived 2026-10-10): knownOutOfTrump
+  // is ALSO set when a player reneges ("may still hold 5/J/A-hearts"), which is
+  // not a void. Count only genuine voids (knownVoids[i].trump === true) so a
+  // renege can't trigger the all-void low-trump lead. User-reported: bidder led
+  // 6 of trump into a reneging opponent's A-hearts. Rig: primary 20k +0.03pt
+  // z=+0.14, held-out 100k +0.09pt z=+0.81 (neutral/positive).
+  const _allVoidHardFlag = knownOutOfTrump && [0,1,2,3].filter(i => i !== player).every(i =>
+    knownOutOfTrump[i] && !(knownVoids && knownVoids[i] && knownVoids[i].trump === 'reneging'));
   if (trumps.length > 0 && (_allVoidHardFlag || oppsEstimatedOutOfTrump)) {
     const lowestTrump = trumps.reduce((a, b) =>
       getTrumpRank(a, trumpSuit) < getTrumpRank(b, trumpSuit) ? a : b);
@@ -6557,6 +6800,27 @@ if (isBidder && isLeading) {
         console.log(`🪦 LOWTRUMP-DUMP: P${player + 1} dead trump ${trumps[0].id} (rank ${myTrumpRank} < highest remaining ${highestRemaining}) — lead ${bestOff.id} instead`);
         return bestOff;
       }
+    }
+  }
+
+  // BIDDER_LASTTRUMP_PARTNER_RUFF (v2.31.141, user-derived 2026-10-10): early
+  // in the hand (tricks 1-2), bidder has EXACTLY 1 trump left, it is NOT the
+  // boss (a higher trump is still unaccounted for, so an opponent can take it),
+  // and partner is estimated to still hold trump. Leading the lone trump just
+  // feeds it to the higher opposing trump AND burns partner's trump on the
+  // follow. Lead the highest offsuit instead so partner can ruff / contribute
+  // a trick, and keep the trump for later. Rig: primary 20k +0.11pt z=+0.45,
+  // held-out 100k +0.07pt z=+0.65 (neutral).
+  if (!cutthroat && trumps.length === 1 && nonTrumps.length > 0
+      && trickNum <= 1 && highBid >= 20) {
+    const myTrumpRank = getTrumpRank(trumps[0], trumpSuit);
+    const highestRemaining = getHighestRemainingTrump(cardsPlayed || [], trumpSuit);
+    const partnerEstTrump = intel.players[(player + 2) % 4]?.estimatedTrumpRemaining || 0;
+    if (myTrumpRank < highestRemaining && partnerEstTrump > 0) {
+      const bestOff = nonTrumps.reduce((best, c) =>
+        getOffSuitRank(c) > getOffSuitRank(best) ? c : best);
+      console.log(`LASTTRUMP-PARTNER-RUFF: P${player + 1} lone trump ${trumps[0].id} not boss (higher remaining ${highestRemaining}), partner est ${partnerEstTrump} trump - leading ${bestOff.id} instead`);
+      return bestOff;
     }
   }
 
@@ -6686,6 +6950,20 @@ if (isDefender && isLeading) {
     });
   }
   
+  // DEFENDER BOSS-FIRST ENDGAME (v2.31.157, partner mode): with only trump left
+  // (2+) on trick 4 or 5 and the boss trump in hand, lead the boss first. Leading
+  // the lowest trump let a bidder's mid trump (e.g. K) win the trick, then the
+  // boss took the last one; boss-first takes both. Never worse with two cards
+  // left. Rig: neutral win rate (+0.04pt z=0.40 / +0.04pt z=0.33), shipped for
+  // intuitive play.
+  if (!cutthroat && trickNum >= 3 && trumps.length >= 2) {
+    const _bossFirst = trumps.find(c => isCardBoss(c, cardsPlayed, trumpSuit));
+    if (_bossFirst) {
+      console.log(`🎯 DEFENDER BOSS-FIRST: P${player + 1} only trump left, leading boss ${_bossFirst.id} before ${trumps.length - 1} lower trump`);
+      return _bossFirst;
+    }
+  }
+
   // If forced to lead trump, lead LOWEST trump (don't waste high cards)
   if (trumps.length > 0) {
     return trumps.reduce((lowest, card) => {
@@ -7076,7 +7354,8 @@ if (trick.length > 0) {
     // v2.31.98: SKIP C2 when any opp is at game-point (>=110) — denying
     // their trick at all costs trumps the don't-overtake-defender rule.
     if (currentWinner !== bidWinner && currentWinner !== player &&
-        _bidderHasPlayed && !_setLk && !_ctOppAtGamePoint) {
+        _bidderHasPlayed && !_setLk && !_ctOppAtGamePoint &&
+        _ctC2NearSet(playerTricks, highTrumpPlayer, bidWinner, highBid, trickNum)) {
       console.log(`🤝 CUTTHROAT C2: P${player + 1} (defender) not overtaking defender P${currentWinner + 1} — cheap-low`);
       return playable.reduce((lowest, card) => {
         const r1 = isTrump(lowest) ? getTrumpRank(lowest, trumpSuit) + 200 : getOffSuitRank(lowest);
@@ -7605,6 +7884,28 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.162', date: 'Dec 2026', changes: ['New login screen styled like the Card Room lobby: dark panel, gold trim and gold buttons, with Continue with Google first. Still scrolls and compacts on small screens.'] },
+    { version: '2.31.161', date: 'Dec 2026', changes: ['Preferences now shows which Google account is linked to your player.'] },
+    { version: '2.31.160', date: 'Dec 2026', changes: ['Google sign-in: if your Google account is not linked yet, the new-player screen now has an option to link it to your existing username and PIN account and sign in. Google button uses the faster one-tap sheet.'] },
+    { version: '2.31.159', date: 'Dec 2026', changes: ['Sign in with Google. New players can sign in with a Google account and pick a game name, with no PIN needed. Existing name and PIN players can keep playing and can link a Google account from Preferences. In the Android app, Google is the main sign-in.'] },
+    { version: '2.31.158', date: 'Nov 2026', changes: ['Partner games: when the opposing team has the dealer and is within 15 of winning, an AI with a hand that can make 20 now opens with a 15 instead of passing to bag the dealer. A made 15 often scores 20 or more, which can win the game for the AI team. Weak hands still pass.'] },
+    { version: '2.31.157', date: 'Nov 2026', changes: ['AI defenders left with only trump on trick 4 or 5 now lead their top trump (e.g. the Jack) first instead of the lowest trump, so it can no longer lose the trick to a King held by the bidding team and win only the last one.'] },
+    { version: '2.31.156', date: 'Nov 2026', changes: ['Partner games: when the opposing team has the dealer and both teams are within 15 of winning (e.g. 115-115), the AI now opens with a 15 instead of passing to bag the dealer. Our own made 15 wins the game, and passing handed the dealer a free game-winning bagged 15.'] },
+    { version: '2.31.155', date: 'Nov 2026', changes: ['Preferences (gear) now has an Account section with a Log out button and a link to the Privacy Policy.'] },
+    { version: '2.31.154', date: 'Nov 2026', changes: ['Email is now required at registration, and existing players without one are asked once to add it. It is used only for game-update emails and is never shared.'] },
+    { version: '2.31.153', date: 'Nov 2026', changes: ['Added a friendly No internet connection notice when the device is offline (the game needs a network to play).'] },
+    { version: '2.31.152', date: 'Nov 2026', changes: ['App install support: the game can now be installed to your home screen as an app, with an icon, and the AI game loads without a connection. (Groundwork for the Android app.)'] },
+    { version: '2.31.151', date: 'Nov 2026', changes: ['Cutthroat AI: defenders now overtake a fellow defender unless a set of the bidder is nearly certain (previously they held back almost always). Simulation: about +1.2 points per round for the defender, significant on two seed sets.'] },
+    { version: '2.31.150', date: 'Nov 2026', changes: ['AI trump counting: the AI now estimates how much trump each player holds from simulation data on what a draw actually produces (a player who drew 3 cards holds about 3 trump, not 2; one who drew 0-1 holds 4-5). Partner-mode simulation: about +0.25 points win rate on 200k games, significant on two independent seed sets.'] },
+    { version: '2.31.149', date: 'Nov 2026', changes: ['Cutthroat AI: when the bidder led offsuit, the defender seated right after the bidder would hold back instead of trumping, because it assumed a later defender still had trump even if that defender had already shown they were out. A defender known to be out of trump is no longer counted.'] },
+    { version: '2.31.148', date: 'Nov 2026', changes: ['Badge tracking fixes. Suite Selector could never be awarded (the check looked for H/D/C/S keys but progress was saved under suit symbols); it now unlocks for anyone who already made bids in all four suits. Trump Hoarder, Trump Drainer, Razor\'s Edge, Dead in the Water, Carrying the Team, Sniper, Setter\'s Touch, Final Stand, Reverse Sweep, Survivor, Hat Trick, Dominant and Never Say Die were only counted when YOU played the last card of the trick/round, so rounds finished by an AI player were skipped. Both paths now share the same tracking. Trump Hoarder also now counts when your team wins the round even if the bid was set.'] },
+    { version: '2.31.147', date: 'Nov 2026', changes: ['Fixed discard phase resetting your card selection: any background sync re-selected all non-trump cards, so some cards (e.g. A of diamonds while keeping Q of hearts) could not be toggled for discard. Auto-select now happens once per hand. Also adds discard-selection diagnostic logging (discardLog) under the existing per-player logging toggle.'] },
+    { version: '2.31.146', date: 'Nov 2026', changes: ['New accounts now default to diagnostic logging ON (the same per-player toggle that lets us trace a weird bid or play from a Firebase record instead of needing console access). Existing accounts were just switched on manually; this keeps future signups the same way.'] },
+    { version: '2.31.145', date: 'Oct 2026', changes: ['AI partner holding the boss trump now keeps it and leads off-suit when the bidder still has trump and both opponents are out, instead of leading the boss trump into its own partner. The AI now remembers what opponents have shown: an opponent who followed a trump lead with a trump that could not win is known to hold nothing lower, so it counts as out of trump once every higher trump has fallen or is in its own hand.'] },
+    { version: '2.31.144', date: 'Oct 2026', changes: ['AI bidder on a minimum 15 bid (including the dealer\'s bag) holding the Jack of trump without the 5, with a partner who drew 3 or more cards, now leads its lowest off-suit card on trick 1 instead of the Jack, keeping its trump for later and giving partner a chance to help.'] },
+    { version: '2.31.143', date: 'Oct 2026', changes: ['AI bidder no longer assumes an opponent is out of trump just because they reneged (played off-suit on a trump lead while the 5, Jack or Ace of Hearts was still unaccounted for), so it stops leading a low trump into a reneging opponent\'s Ace of Hearts.'] },
+    { version: '2.31.142', date: 'Oct 2026', changes: ['Create Account screen now fits on small phones: compact layout on short screens, and the screen scrolls if it still overflows so the confirm button is always reachable.'] },
+    { version: '2.31.141', date: 'Oct 2026', changes: ['AI bidder with one non-boss trump left early in the hand now leads offsuit when partner still has trump, instead of leading the trump into a higher one and pulling partner\'s trump out.'] },
     { version: '2.31.140', date: 'Oct 2026', changes: ['Diagnostic infrastructure: AI card-play decisions are now logged to Firebase (decisionLog/decisionLogCutthroat) the same way the human player\'s own plays already were -- previously only your own card choices were saved server-side, so a weird AI play could only ever be traced through console.log, which is useless on mobile (same reasoning as the v2.31.89 c2Debug fix). No gameplay change, same per-player logging toggle.'] },
     { version: '2.31.139', date: 'Oct 2026', changes: ['Widened the v2.31.138 fix from 25-bids to also cover 30-bids: the bidder\'s trick-1 "save partner\'s trump" offsuit lead now skips for any genuine, non-desperation 25 or 30 (not just 25) -- the same "floor of 15 is actually a SET" flaw applies at either bid level, 25 was just the reported instance, not the real boundary.'] },
     { version: '2.31.138', date: 'Oct 2026', changes: ['Fixed the bidder\'s trick-1 "save partner\'s trump" lead-offsuit rule: when the bidder holds the 5 and Jack of trump (plus at most one more) and their partner drew 3+ replacement cards, the AI was leading a weak offsuit card on the first trick instead of its boss trump, to avoid forcing a weak partner to spend their only trump early. The rule\'s own safety argument -- "worst case we still make 15 with 5+J" -- only holds when the actual bid IS 15; on a genuine, non-desperation 25-bid (hand strong enough to earn it on its own, no score pressure forcing a sacrifice), falling back to 15 is a SET, not a safe floor. User traced a real hand (25-bid on 5+Jack+Ace of Hearts) where this led to an offsuit open that lost the first trick and nearly cost the contract on the next. The rule now only fires on 15/20/30 bids and genuine desperation 25s (opponent near game point, forced sacrifice) -- a confident non-desperation 25 now leads and keeps leading trump like the hand earned.'] },
@@ -8757,6 +9058,11 @@ function LoginScreen({ onLogin }) {
   const [confirmPin, setConfirmPin] = useState('');
   const [email, setEmail] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState('spade-ace');
+  // v2.31.159: Google sign-in. In the Android app the name+PIN form is hidden
+  // behind an "Existing account" link (Play reviewers + legacy players).
+  const [showPinForm, setShowPinForm] = useState(!isAndroidApp());
+  const [googlePending, setGooglePending] = useState(null); // { idToken, email } for a first-time Google user
+  const [googleLinkMode, setGoogleLinkMode] = useState(false); // link this Google account to an existing name+PIN account
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
@@ -8883,10 +9189,11 @@ function LoginScreen({ onLogin }) {
         }
       }
 
-      // Validate email if provided
+      // v2.31.154: email is required (used for game-update emails)
       const emailTrimmed = email.trim().toLowerCase();
-      if (emailTrimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
-        setError('Invalid email address');
+      if (!emailTrimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) {
+        setError(emailTrimmed ? 'Invalid email address' : 'Email address is required');
+        try { await usernameRef.remove(); } catch (_) {}
         setLoading(false);
         return;
       }
@@ -8940,7 +9247,11 @@ function LoginScreen({ onLogin }) {
       }
       debug.auth('User created:', userId);
       debug.stats('Initialized stats for:', userId);
-      
+
+      // Default new accounts to diagnostic logging ON (bidLog/decisionLog),
+      // same per-player toggle an admin sets manually at loggingEnabled/{user}.
+      database.ref(`loggingEnabled/${usernameLower}`).set(true).catch(() => {});
+
       // Save credentials
       localStorage.setItem('45s_username', username.trim());
       localStorage.setItem('45s_userId', userId);
@@ -9023,6 +9334,83 @@ function LoginScreen({ onLogin }) {
     }
   };
 
+  // v2.31.159: Google sign-in handlers
+  const handleGoogleToken = async (idToken) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await googleLoginFn({ idToken });
+      const d = (resp && resp.data) || {};
+      if (d.needsUsername) {
+        setGooglePending({ idToken, email: d.email || '' });
+        setLoading(false);
+        return;
+      }
+      const userId = d.uid;
+      const userSnap = await database.ref('users/' + userId).once('value');
+      const userData = userSnap.val() || {};
+      await database.ref('users/' + userId + '/lastLogin').set(Date.now());
+      localStorage.setItem('45s_username', userData.username || '');
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', userData.avatar || '');
+      onLogin(userId, userData.username || '', userData.avatar);
+    } catch (e) {
+      debug.error('Google login failed:', e);
+      setError('Google sign-in failed. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleLinkExisting = async () => {
+    const name = username.trim();
+    if (!name || pin.length !== 4) { setError('Enter your username and 4-digit PIN'); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await googleLinkFn({ idToken: googlePending.idToken, username: name, pin });
+      const userId = resp && resp.data && resp.data.uid;
+      if (!userId) throw new Error('no uid');
+      const userSnap = await database.ref('users/' + userId).once('value');
+      const userData = userSnap.val() || {};
+      await database.ref('users/' + userId + '/lastLogin').set(Date.now());
+      localStorage.setItem('45s_username', userData.username || name);
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', userData.avatar || '');
+      onLogin(userId, userData.username || name, userData.avatar);
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/permission-denied') setError('Incorrect username or PIN');
+      else if (code === 'functions/already-exists') setError('That Google account is already linked to another player.');
+      else if (code === 'functions/resource-exhausted') setError('Too many attempts. Try again later.');
+      else if (code === 'functions/unauthenticated') { setError('Google sign-in expired. Please sign in again.'); setGooglePending(null); setGoogleLinkMode(false); }
+      else { debug.error('Google link failed:', e); setError('Could not link. Please try again.'); }
+      setLoading(false);
+    }
+  };
+
+  const handleGoogleCreate = async () => {
+    const name = username.trim();
+    if (!name) { setError('Choose a username'); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await googleCreateAccountFn({ idToken: googlePending.idToken, username: name, avatar: selectedAvatar });
+      const userId = resp && resp.data && resp.data.uid;
+      if (!userId) throw new Error('no uid');
+      localStorage.setItem('45s_username', name);
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', selectedAvatar);
+      onLogin(userId, name, selectedAvatar);
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/already-exists') setError('Username already taken');
+      else if (code === 'functions/invalid-argument') setError('That username is not allowed. Avoid . # $ [ ] /');
+      else if (code === 'functions/unauthenticated') { setError('Google sign-in expired. Please sign in again.'); setGooglePending(null); }
+      else { debug.error('Google create failed:', e); setError('Could not create account. Please try again.'); }
+      setLoading(false);
+    }
+  };
+
   // PIN input handling (only allow digits)
   const handlePinInput = (value, setter) => {
     if (/^\d{0,4}$/.test(value)) {
@@ -9030,714 +9418,148 @@ function LoginScreen({ onLogin }) {
     }
   };
 
-  const isIrish = currentThemeId === 'irish';
-  const isCyberpunk = currentThemeId === 'cyberpunk';
-  const isArabian = currentThemeId === 'arabian';
+  // v2.31.162: login screen is Irish-only (theme belongs to a logged-in account) and
+  // matches the Card Room lobby: dark panel, gold trim, Cinzel headings, gold buttons.
+  // Layout stays scroll-safe on short screens: 100dvh + overflow-y auto + 'safe center'.
+  const S = {
+    label: { display: 'block', marginBottom: '4px', fontFamily: "'Merriweather', serif", fontStyle: 'italic', fontSize: '13px', color: 'rgba(201,162,74,0.85)' },
+    input: { width: '100%', padding: '11px 12px', fontSize: '16px', fontFamily: "'Merriweather', serif", color: '#f5eedc', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(201,162,74,0.35)', borderRadius: '6px', outline: 'none' },
+    primary: (off) => ({ width: '100%', padding: '13px 16px', fontFamily: "'Cinzel', serif", fontSize: '13px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: '#1a0e03', background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 50%, #9a7630 100%)', border: '1px solid rgba(0,0,0,0.5)', borderRadius: '6px', cursor: off ? 'not-allowed' : 'pointer', opacity: off ? 0.4 : 1, boxShadow: '0 3px 0 rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,245,200,0.5)' }),
+    link: { textAlign: 'center', fontSize: '13px', color: 'rgba(232,228,217,0.7)', cursor: 'pointer', textDecoration: 'underline' },
+    muted: { textAlign: 'center', fontSize: '12px', color: 'rgba(201,162,74,0.55)', fontStyle: 'italic' },
+    error: { background: 'rgba(168,24,36,0.15)', border: '1px solid rgba(168,24,36,0.6)', borderRadius: '6px', padding: '9px 12px', marginBottom: '12px', color: '#f0b0b8', fontSize: '13px', fontStyle: 'italic' }
+  };
+  const pinStyle = { ...S.input, textAlign: 'center', letterSpacing: '14px', paddingLeft: '26px', fontWeight: 900, color: '#f6d778' };
+  const canLogin = !loading && username.trim() && pin.length === 4;
+  const canRegister = !loading && username.trim() && pin.length === 4 && pin === confirmPin;
+  const tabStyle = (active, first) => ({ flex: 1, padding: '10px 8px', fontFamily: "'Cinzel', serif", fontSize: '11px', fontWeight: 700, letterSpacing: '1px', border: 'none', borderLeft: first ? 'none' : '1px solid rgba(201,162,74,0.3)', cursor: 'pointer', background: active ? 'linear-gradient(180deg, rgba(201,162,74,0.28) 0%, rgba(201,162,74,0.12) 100%)' : 'transparent', color: active ? '#f6d778' : 'rgba(201,162,74,0.5)' });
+  const avatarGrid = (cols) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(' + cols + ', 1fr)', gap: '5px', maxHeight: '170px', overflowY: 'auto', padding: '8px', borderRadius: '6px', border: '1px solid rgba(201,162,74,0.25)', background: 'rgba(0,0,0,0.35)' }}>
+      {AVATARS.map(av => (
+        <div key={av.id} onClick={() => { setSelectedAvatar(av.id); setShowAvatarPicker(false); }}
+          style={{ fontSize: '26px', textAlign: 'center', padding: '4px', cursor: 'pointer', borderRadius: '5px', border: selectedAvatar === av.id ? '1px solid rgba(246,215,120,0.7)' : '1px solid transparent', background: selectedAvatar === av.id ? 'rgba(201,162,74,0.2)' : 'transparent' }}>{av.emoji}</div>
+      ))}
+    </div>
+  );
+  const avatarRow = (
+    <div onClick={() => setShowAvatarPicker(!showAvatarPicker)}
+      style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', border: '1px solid rgba(201,162,74,0.35)', borderRadius: '6px', cursor: 'pointer', background: 'rgba(255,255,255,0.06)' }}>
+      <div style={{ fontSize: '26px', lineHeight: 1 }}>{getAvatarById(selectedAvatar).emoji}</div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontFamily: "'Merriweather', serif", fontSize: '13px', fontWeight: 700, color: '#f5eedc' }}>{getAvatarById(selectedAvatar).name}</div>
+        <div style={{ fontSize: '11px', color: 'rgba(201,162,74,0.6)' }}>Tap to change</div>
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className={isIrish ? 'theme-irish irish-login-bg' : isCyberpunk ? 'cp-login-bg' : isArabian ? 'an-lobby-bg' : ''}
-      style={isIrish ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '100vh',
-        padding: '20px',
-        position: 'relative'
-      } : isCyberpunk ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '100vh',
-        padding: '20px',
-        position: 'relative'
-      } : isArabian ? {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '100vh',
-        padding: '20px',
-        position: 'relative'
-      } : {
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '100vh',
-        padding: '20px',
-        background: 'linear-gradient(135deg, #1a5f3f 0%, #2d8f5f 100%)',
-        position: 'relative'
-      }}>
-      {/* Version number */}
-      <div style={(isIrish || isArabian) ? {
-        position: 'fixed',
-        top: '10px',
-        left: '10px',
-        fontSize: '10px',
-        fontWeight: 600,
-        color: 'rgba(201,162,74,0.55)',
-        background: 'rgba(6,10,22,0.85)',
-        border: '1px solid rgba(201,162,74,0.18)',
-        padding: '3px 7px',
-        borderRadius: '3px',
-        letterSpacing: '0.5px',
-        zIndex: 100
-      } : {
-        position: 'absolute',
-        top: '10px',
-        left: '10px',
-        fontSize: '11px',
-        color: 'rgba(255,255,255,0.8)',
-        fontFamily: 'monospace',
-        fontWeight: 'bold',
-        background: 'rgba(0,0,0,0.2)',
-        padding: '4px 8px',
-        borderRadius: '4px'
-      }}>
+      className="login-screen theme-irish irish-login-bg"
+      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', height: '100dvh', overflowY: 'auto', padding: '20px', position: 'relative' }}>
+      <div style={{ position: 'fixed', top: '10px', left: '10px', fontSize: '10px', fontWeight: 600, color: 'rgba(201,162,74,0.55)', background: 'rgba(6,10,22,0.85)', border: '1px solid rgba(201,162,74,0.18)', padding: '3px 7px', borderRadius: '3px', letterSpacing: '0.5px', zIndex: 100 }}>
         v{VERSION}
       </div>
 
-      <div
-        className={isIrish ? 'irish-login-frame' : isCyberpunk ? 'cp-login-card' : isArabian ? 'an-login-frame' : ''}
-        style={(isIrish || isArabian) ? {
-          maxWidth: '400px',
-          width: '100%',
-          position: 'relative',
-          zIndex: 1
-        } : isCyberpunk ? {} : {
-          background: 'white',
-          padding: '40px',
-          borderRadius: '12px',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
-          maxWidth: '450px',
-          width: '100%'
-        }}>
-      <div
-        className={isIrish ? 'irish-login-felt' : isArabian ? 'an-login-felt' : ''}
-        style={(isIrish || isArabian) ? {
-          padding: '28px 24px 24px'
-        } : {}}>
-        {isIrish ? (
+      <div className="irish-login-frame" style={{ maxWidth: '400px', width: '100%', position: 'relative', zIndex: 1 }}>
+        <div className="irish-login-felt" style={{ padding: '26px 22px 22px' }}>
           <div className="irish-login-title-rule">
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontWeight: 900,
-              fontSize: '44px',
-              letterSpacing: '8px',
-              lineHeight: 1,
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)',
-              WebkitBackgroundClip: 'text',
-              backgroundClip: 'text',
-              color: 'transparent',
-              filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))',
-              textAlign: 'center'
-            }}>45s</div>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 400,
-              letterSpacing: '4px',
-              color: 'rgba(201,162,74,0.65)',
-              marginTop: '4px',
-              textTransform: 'uppercase',
-              textAlign: 'center'
-            }}>Irish Card Room</div>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'center',
-              gap: '14px',
-              marginTop: '8px',
-              fontSize: '13px',
-              color: 'rgba(201,162,74,0.5)'
-            }}>
-              <span>♣</span>
-              <span style={{ color: 'rgba(168,24,36,0.75)' }}>♥</span>
-              <span style={{ color: 'rgba(168,24,36,0.75)' }}>♦</span>
-              <span>♠</span>
-            </div>
+            <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
+            <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '4px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>
           </div>
-        ) : isCyberpunk ? (
-          <div className="cp-login-title">45s</div>
-        ) : isArabian ? (
-          <div style={{ textAlign: 'center', marginBottom: '12px' }}>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontWeight: 900,
-              fontSize: '44px',
-              letterSpacing: '8px',
-              lineHeight: 1,
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a227 45%, #8a6010 100%)',
-              WebkitBackgroundClip: 'text',
-              backgroundClip: 'text',
-              color: 'transparent',
-              filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.9))',
-            }}>45s</div>
-            <div style={{
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 400,
-              letterSpacing: '4px',
-              color: 'rgba(201,162,39,0.65)',
-              marginTop: '4px',
-              textTransform: 'uppercase',
-            }}>Arabian Card Room</div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', marginTop: '8px', fontSize: '13px', color: 'rgba(201,162,39,0.5)' }}>
-              <span>♣</span>
-              <span style={{ color: 'rgba(204,0,34,0.75)' }}>♥</span>
-              <span style={{ color: 'rgba(204,0,34,0.75)' }}>♦</span>
-              <span>♠</span>
-            </div>
-          </div>
-        ) : (
-          <h1 style={{ marginBottom: '16px', textAlign: 'center', color: '#1a5f3f', fontSize: '22px' }}>
-            45s Card Game
-          </h1>
-        )}
 
-        {/* Tab selector for Returning/New Player */}
-        <div className={isCyberpunk ? 'cp-login-tabs' : ''} style={(isIrish || isArabian) ? {
-          display: 'flex',
-          marginBottom: '20px',
-          background: 'linear-gradient(180deg, rgba(13,24,41,0.9) 0%, rgba(6,10,22,0.95) 100%)',
-          border: '1px solid rgba(201,162,39,0.3)',
-          borderRadius: '4px',
-          overflow: 'hidden',
-          boxShadow: 'inset 0 1px 0 rgba(201,162,39,0.12), 0 2px 4px rgba(0,0,0,0.6)'
-        } : isCyberpunk ? {} : {
-          display: 'flex',
-          marginBottom: '24px',
-          borderRadius: '8px',
-          overflow: 'hidden',
-          border: '2px solid #2d8f5f'
-        }}>
-          <button
-            onClick={() => {
-              setMode('login');
-              setConfirmPin('');
-              setShowAvatarPicker(false);
-              setError(null);
-            }}
-            className={isCyberpunk ? `cp-login-tab${mode === 'login' ? ' active' : ''}` : ''}
-            style={(isIrish || isArabian) ? {
-              flex: 1,
-              padding: '10px 8px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '1px',
-              border: 'none',
-              cursor: 'pointer',
-              background: mode === 'login' ? 'linear-gradient(180deg, rgba(201,162,39,0.22) 0%, rgba(201,162,39,0.1) 100%)' : 'transparent',
-              color: mode === 'login' ? '#f6d778' : 'rgba(201,162,39,0.5)',
-              boxShadow: mode === 'login' ? 'inset 0 1px 0 rgba(201,162,39,0.3)' : 'none'
-            } : isCyberpunk ? {} : {
-              flex: 1,
-              padding: '12px 16px',
-              fontSize: '14px',
-              fontWeight: 'bold',
-              border: 'none',
-              cursor: 'pointer',
-              background: mode === 'login' ? '#2d8f5f' : 'white',
-              color: mode === 'login' ? 'white' : '#2d8f5f',
-              transition: 'all 0.2s'
-            }}
-          >
-            Returning Player
-          </button>
-          <button
-            onClick={() => {
-              setMode('register');
-              setPin('');
-              setError(null);
-            }}
-            className={isCyberpunk ? `cp-login-tab${mode === 'register' ? ' active' : ''}` : ''}
-            style={(isIrish || isArabian) ? {
-              flex: 1,
-              padding: '10px 8px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '11px',
-              fontWeight: 700,
-              letterSpacing: '1px',
-              border: 'none',
-              borderLeft: '1px solid rgba(201,162,39,0.3)',
-              cursor: 'pointer',
-              background: mode === 'register' ? 'linear-gradient(180deg, rgba(201,162,39,0.22) 0%, rgba(201,162,39,0.1) 100%)' : 'transparent',
-              color: mode === 'register' ? '#f6d778' : 'rgba(201,162,39,0.5)',
-              boxShadow: mode === 'register' ? 'inset 0 1px 0 rgba(201,162,39,0.3)' : 'none'
-            } : isCyberpunk ? {} : {
-              flex: 1,
-              padding: '12px 16px',
-              fontSize: '14px',
-              fontWeight: 'bold',
-              border: 'none',
-              borderLeft: '2px solid #2d8f5f',
-              cursor: 'pointer',
-              background: mode === 'register' ? '#2d8f5f' : 'white',
-              color: mode === 'register' ? 'white' : '#2d8f5f',
-              transition: 'all 0.2s'
-            }}
-          >
-            New Player
-          </button>
-        </div>
+          {error && <div style={S.error}>{error}</div>}
 
-        {error && (
-          <div className={isCyberpunk ? 'cp-login-error' : ''} style={(isIrish || isArabian) ? {
-            background: 'rgba(168,24,36,0.12)',
-            border: '1px solid rgba(168,24,36,0.55)',
-            borderRadius: '3px',
-            padding: '9px 12px',
-            marginBottom: '14px',
-            color: '#e8a0a8',
-            fontSize: '13px',
-            fontStyle: 'italic'
-          } : isCyberpunk ? {} : {
-            background: '#ffebee',
-            border: '2px solid #f44336',
-            padding: '12px',
-            borderRadius: '6px',
-            marginBottom: '16px',
-            color: '#c62828',
-            fontSize: '14px'
-          }}>
-            {error}
-          </div>
-        )}
-
-        {/* Username input */}
-        <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-          <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-            display: 'block',
-            marginBottom: '4px',
-            fontFamily: 'Cinzel, serif',
-            fontSize: '10px',
-            fontWeight: 700,
-            letterSpacing: '2px',
-            textTransform: 'uppercase',
-            color: 'rgba(201,162,39,0.75)'
-          } : isCyberpunk ? {} : {
-            display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-          }}>
-            {mode === 'register' ? 'Choose a Username' : 'Your Username'}
-          </label>
-          <input
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder={mode === 'register' ? "Choose a username" : "Enter your username"}
-            className={isCyberpunk ? 'cp-login-input' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '10px 12px',
-              fontSize: '16px',
-              fontFamily: 'Merriweather, serif',
-              color: '#f5eedc',
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              outline: 'none',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '12px',
-              fontSize: '16px',
-              border: '2px solid #ddd',
-              borderRadius: '6px'
-            }}
-            autoFocus
-            maxLength={20}
-            disabled={loading}
-          />
-        </div>
-
-        {/* PIN input */}
-        <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-          <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-            display: 'block',
-            marginBottom: '4px',
-            fontFamily: 'Cinzel, serif',
-            fontSize: '10px',
-            fontWeight: 700,
-            letterSpacing: '2px',
-            textTransform: 'uppercase',
-            color: 'rgba(201,162,39,0.75)'
-          } : isCyberpunk ? {} : {
-            display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-          }}>
-            {mode === 'register' ? 'Choose a 4-Digit PIN' : 'Your 4-Digit PIN'}
-          </label>
-          <input
-            type="password"
-            value={pin}
-            onChange={(e) => handlePinInput(e.target.value, setPin)}
-            placeholder="••••"
-            className={isCyberpunk ? 'cp-login-input' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '10px 12px',
-              fontSize: '16px',
-              fontFamily: 'Merriweather, serif',
-              color: '#f6d778',
-              fontWeight: 900,
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              outline: 'none',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)',
-              textAlign: 'center',
-              letterSpacing: '14px',
-              paddingLeft: '26px'
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '12px',
-              fontSize: '24px',
-              border: '2px solid #ddd',
-              borderRadius: '6px',
-              letterSpacing: '8px',
-              textAlign: 'center'
-            }}
-            maxLength={4}
-            disabled={loading}
-            onKeyPress={(e) => {
-              if (e.key === 'Enter' && mode === 'login' && pin.length === 4) {
-                handleLogin();
-              }
-            }}
-          />
-        </div>
-
-        {/* Confirm PIN (registration only) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: isIrish ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={isIrish ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,74,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Confirm PIN
-            </label>
-            <input
-              type="password"
-              value={confirmPin}
-              onChange={(e) => handlePinInput(e.target.value, setConfirmPin)}
-              placeholder="••••"
-              className={isCyberpunk ? 'cp-login-input' : ''}
-              style={(isIrish || isArabian) ? {
-                width: '100%',
-                padding: '10px 12px',
-                fontSize: '16px',
-                fontFamily: 'Merriweather, serif',
-                color: '#f6d778',
-                fontWeight: 900,
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-                border: '1px solid rgba(201,162,39,0.3)',
-                borderRadius: '3px',
-                outline: 'none',
-                boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)',
-                textAlign: 'center',
-                letterSpacing: '14px',
-                paddingLeft: '26px'
-              } : isCyberpunk ? {} : {
-                width: '100%',
-                padding: '12px',
-                fontSize: '24px',
-                border: '2px solid #ddd',
-                borderRadius: '6px',
-                letterSpacing: '8px',
-                textAlign: 'center'
-              }}
-              maxLength={4}
-              disabled={loading}
-            />
-          </div>
-        )}
-
-        {/* Email (registration only, optional) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: (isIrish || isArabian) ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,39,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Email <span style={(isIrish || isArabian) ? {
-                fontFamily: 'Inter, sans-serif',
-                fontSize: '9px',
-                fontWeight: 400,
-                color: 'rgba(201,162,39,0.4)',
-                letterSpacing: 0,
-                textTransform: 'none',
-                marginLeft: '6px'
-              } : {
-                fontWeight: 'normal', color: '#888', fontSize: '12px'
-              }}>(optional)</span>
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={isCyberpunk ? 'cp-login-input' : ''}
-              style={(isIrish || isArabian) ? {
-                width: '100%',
-                padding: '10px 12px',
-                fontSize: '16px',
-                fontFamily: 'Merriweather, serif',
-                color: '#f5eedc',
-                background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-                border: '1px solid rgba(201,162,39,0.3)',
-                borderRadius: '3px',
-                outline: 'none',
-                boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-              } : isCyberpunk ? {} : {
-                width: '100%',
-                padding: '12px',
-                fontSize: '16px',
-                border: '2px solid #ddd',
-                borderRadius: '6px'
-              }}
-              disabled={loading}
-            />
-            <div style={(isIrish || isArabian) ? {
-              fontSize: '10px',
-              color: 'rgba(201,162,39,0.4)',
-              marginTop: '3px',
-              fontStyle: 'italic'
-            } : {
-              fontSize: '11px', color: '#888', marginTop: '4px'
-            }}>
-              For game updates, notices, and the occasional survey. Never shared.
-            </div>
-          </div>
-        )}
-
-        {/* Avatar selection (registration only) */}
-        {mode === 'register' && (
-          <div style={{ marginBottom: (isIrish || isArabian) ? '14px' : '16px' }}>
-            <label className={isCyberpunk ? 'cp-login-label' : ''} style={(isIrish || isArabian) ? {
-              display: 'block',
-              marginBottom: '4px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: 'rgba(201,162,39,0.75)'
-            } : isCyberpunk ? {} : {
-              display: 'block', marginBottom: '6px', fontSize: '14px', fontWeight: 'bold', color: '#333'
-            }}>
-              Choose Avatar
-            </label>
-            <div style={(isIrish || isArabian) ? {
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '9px 11px',
-              border: '1px solid rgba(201,162,39,0.3)',
-              borderRadius: '3px',
-              cursor: 'pointer',
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%), rgba(13,24,41,0.85)',
-              boxShadow: 'inset 0 1px 4px rgba(0,0,0,0.5)'
-            } : {
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '12px',
-              border: '2px solid #ddd',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              background: '#f5f5f5'
-            }}
-            onClick={() => setShowAvatarPicker(!showAvatarPicker)}
-            >
-              <div style={{ fontSize: '28px', lineHeight: 1 }}>
-                {getAvatarById(selectedAvatar).emoji}
+          {googlePending ? (
+            <div>
+              <div style={{ fontFamily: "'Cinzel', serif", fontSize: '16px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>{googleLinkMode ? 'Link your account' : 'Pick your game name'}</div>
+              {googlePending.email && <div style={{ ...S.muted, marginBottom: '14px' }}>Signed in with Google ({googlePending.email})</div>}
+              <div className="lg-field" style={{ marginBottom: '12px' }}>
+                <label style={S.label}>{googleLinkMode ? 'Your existing username' : 'Choose a username'}</label>
+                <input className="lg-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={googleLinkMode ? 'Username' : 'Choose a username'} maxLength={20} disabled={loading} style={S.input} />
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={(isIrish || isArabian) ? {
-                  fontFamily: 'Merriweather, serif',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#f5eedc'
-                } : {
-                  fontSize: '14px', fontWeight: 'bold'
-                }}>
-                  {getAvatarById(selectedAvatar).name}
-                </div>
-                <div style={(isIrish || isArabian) ? {
-                  fontSize: '10px',
-                  color: 'rgba(201,162,39,0.5)',
-                  marginTop: '2px'
-                } : {
-                  fontSize: '12px', color: '#666'
-                }}>
-                  Tap to change
-                </div>
-              </div>
+              {googleLinkMode ? (
+                <>
+                  <div className="lg-field" style={{ marginBottom: '14px' }}>
+                    <label style={S.label}>Your 4-digit PIN</label>
+                    <input className="lg-input" type="password" inputMode="numeric" value={pin} onChange={(e) => handlePinInput(e.target.value, setPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle} />
+                  </div>
+                  <button onClick={handleGoogleLinkExisting} disabled={loading || !username.trim() || pin.length !== 4} style={S.primary(loading || !username.trim() || pin.length !== 4)}>{loading ? 'Linking...' : 'Link and sign in'}</button>
+                  <div onClick={() => { setGoogleLinkMode(false); setError(null); setPin(''); }} style={{ ...S.link, marginTop: '12px' }}>Back - I am new here</div>
+                </>
+              ) : (
+                <>
+                  <div className="lg-field" style={{ marginBottom: '14px' }}>
+                    <label style={S.label}>Choose avatar</label>
+                    {avatarRow}
+                    {showAvatarPicker && <div style={{ marginTop: '8px' }}>{avatarGrid(6)}</div>}
+                  </div>
+                  <button onClick={handleGoogleCreate} disabled={loading || !username.trim()} style={S.primary(loading || !username.trim())}>{loading ? 'Creating...' : 'Join the Room'}</button>
+                  <div onClick={() => { setGoogleLinkMode(true); setError(null); setUsername(''); }} style={{ ...S.link, marginTop: '14px' }}>I already have a username + PIN account</div>
+                </>
+              )}
+              <div onClick={() => { setGooglePending(null); setGoogleLinkMode(false); setError(null); setShowAvatarPicker(false); }} style={{ ...S.link, marginTop: '10px', fontSize: '12px', opacity: 0.8 }}>Cancel</div>
             </div>
-
-            {showAvatarPicker && (
-              <div style={(isIrish || isArabian) ? {
-                marginTop: '8px',
-                padding: '10px',
-                border: '1px solid rgba(201,162,39,0.22)',
-                borderRadius: '3px',
-                maxHeight: '160px',
-                overflowY: 'auto',
-                background: 'rgba(6,10,22,0.95)'
-              } : {
-                marginTop: '12px',
-                padding: '12px',
-                border: '2px solid #ddd',
-                borderRadius: '6px',
-                maxHeight: '200px',
-                overflowY: 'auto',
-                background: 'white'
-              }}>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
-                  gap: (isIrish || isArabian) ? '5px' : '8px'
-                }}>
-                  {AVATARS.map(avatar => (
-                    <div
-                      key={avatar.id}
-                      onClick={() => {
-                        setSelectedAvatar(avatar.id);
-                        setShowAvatarPicker(false);
-                      }}
-                      style={(isIrish || isArabian) ? {
-                        fontSize: '26px',
-                        padding: '5px',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        borderRadius: '3px',
-                        border: selectedAvatar === avatar.id ? '1px solid rgba(201,162,39,0.55)' : '1px solid transparent',
-                        background: selectedAvatar === avatar.id ? 'rgba(201,162,39,0.15)' : 'transparent'
-                      } : {
-                        fontSize: '32px',
-                        padding: '8px',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        borderRadius: '6px',
-                        border: selectedAvatar === avatar.id ? '2px solid #2d8f5f' : '2px solid transparent',
-                        background: selectedAvatar === avatar.id ? '#e8f5e9' : 'white',
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      {avatar.emoji}
-                    </div>
-                  ))}
-                </div>
+          ) : (
+            <>
+              <div style={{ marginBottom: '14px' }}>
+                <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
+                {!showPinForm ? (
+                  <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Existing account (name + PIN)</div>
+                ) : (
+                  !isAndroidApp() && <div style={{ ...S.muted, marginTop: '12px' }}>or use a username and PIN</div>
+                )}
               </div>
-            )}
-          </div>
-        )}
 
-        {/* Action button - single button based on mode */}
-        {mode === 'login' ? (
-          <button
-            onClick={handleLogin}
-            disabled={loading || !username.trim() || pin.length !== 4}
-            className={isCyberpunk ? 'cp-login-btn-primary' : ''}
-            style={(isIrish || isArabian) ? {
-              width: '100%',
-              padding: '13px 16px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '13px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: '#0d1829',
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a227 45%, #8a6010 100%)',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: (loading || !username.trim() || pin.length !== 4) ? 'not-allowed' : 'pointer',
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.7), 0 3px 0 rgba(0,0,0,0.5), 0 5px 20px rgba(201,162,39,0.3), inset 0 1px 0 rgba(255,245,200,0.5)',
-              marginTop: '6px',
-              opacity: (loading || !username.trim() || pin.length !== 4) ? 0.35 : 1
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '14px',
-              fontSize: '16px',
-              background: (loading || !username.trim() || pin.length !== 4) ? '#ccc' : '#2d8f5f',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: (loading || !username.trim() || pin.length !== 4) ? 'not-allowed' : 'pointer',
-              fontWeight: 'bold'
-            }}
-          >
-            {loading ? 'Logging in...' : (isIrish ? 'Enter the Room' : isCyberpunk ? 'JACK IN' : isArabian ? 'Enter the Palace' : 'Login')}
-          </button>
-        ) : (
-          <button
-            onClick={handleRegister}
-            disabled={loading || !username.trim() || pin.length !== 4 || pin !== confirmPin}
-            className={isCyberpunk ? 'cp-login-btn-primary' : ''}
-            style={isIrish ? {
-              width: '100%',
-              padding: '13px 16px',
-              fontFamily: 'Cinzel, serif',
-              fontSize: '13px',
-              fontWeight: 700,
-              letterSpacing: '2px',
-              textTransform: 'uppercase',
-              color: '#1a0e03',
-              background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #9a7630 100%)',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 'not-allowed' : 'pointer',
-              boxShadow: '0 0 0 1px rgba(0,0,0,0.6), 0 3px 0 rgba(0,0,0,0.5), 0 5px 15px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,245,200,0.6)',
-              marginTop: '6px',
-              opacity: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 0.35 : 1
-            } : isCyberpunk ? {} : {
-              width: '100%',
-              padding: '14px',
-              fontSize: '16px',
-              background: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? '#ccc' : '#2d8f5f',
-              color: 'white',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: (loading || !username.trim() || pin.length !== 4 || pin !== confirmPin) ? 'not-allowed' : 'pointer',
-              fontWeight: 'bold'
-            }}
-          >
-            {loading ? 'Creating Account...' : (isIrish ? 'Join the Room' : isCyberpunk ? 'CREATE PROFILE' : 'Create Account')}
-          </button>
-        )}
+              {showPinForm && (
+                <>
+                  <div style={{ display: 'flex', marginBottom: '16px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(201,162,74,0.3)', borderRadius: '6px', overflow: 'hidden' }}>
+                    <button onClick={() => { setMode('login'); setConfirmPin(''); setShowAvatarPicker(false); setError(null); }} style={tabStyle(mode === 'login', true)}>Returning Player</button>
+                    <button onClick={() => { setMode('register'); setPin(''); setError(null); }} style={tabStyle(mode === 'register', false)}>New Player</button>
+                  </div>
 
-        <p className={isCyberpunk ? 'cp-login-link' : ''} style={isIrish ? {
-          marginTop: '14px',
-          fontSize: '11px',
-          color: 'rgba(201,162,74,0.4)',
-          textAlign: 'center',
-          fontStyle: 'italic'
-        } : isCyberpunk ? {} : {
-          marginTop: '16px',
-          fontSize: '12px',
-          color: '#999',
-          textAlign: 'center'
-        }}>
-          {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
-        </p>
-      </div>
+                  <div className="lg-field" style={{ marginBottom: '12px' }}>
+                    <label style={S.label}>{mode === 'register' ? 'Choose a username' : 'Your username'}</label>
+                    <input className="lg-input" type="text" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={mode === 'register' ? 'Choose a username' : 'Enter your username'} maxLength={20} disabled={loading} style={S.input} />
+                  </div>
+
+                  <div className="lg-field" style={{ marginBottom: '12px' }}>
+                    <label style={S.label}>{mode === 'register' ? 'Choose a 4-digit PIN' : 'Your 4-digit PIN'}</label>
+                    <input className="lg-input" type="password" inputMode="numeric" value={pin} onChange={(e) => handlePinInput(e.target.value, setPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle}
+                      onKeyPress={(e) => { if (e.key === 'Enter' && mode === 'login' && pin.length === 4) handleLogin(); }} />
+                  </div>
+
+                  {mode === 'register' && (
+                    <>
+                      <div className="lg-field" style={{ marginBottom: '12px' }}>
+                        <label style={S.label}>Confirm PIN</label>
+                        <input className="lg-input" type="password" inputMode="numeric" value={confirmPin} onChange={(e) => handlePinInput(e.target.value, setConfirmPin)} placeholder="••••" maxLength={4} disabled={loading} style={pinStyle} />
+                      </div>
+                      <div className="lg-field" style={{ marginBottom: '12px' }}>
+                        <label style={S.label}>Email <span style={{ fontSize: '11px', color: 'rgba(201,162,74,0.5)' }}>(required)</span></label>
+                        <input className="lg-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" disabled={loading} style={S.input} />
+                        <div className="login-hint" style={{ fontSize: '10px', color: 'rgba(201,162,74,0.45)', marginTop: '3px', fontStyle: 'italic' }}>For game updates, notices, and the occasional survey. Never shared.</div>
+                      </div>
+                      <div className="lg-field" style={{ marginBottom: '14px' }}>
+                        <label style={S.label}>Choose avatar</label>
+                        {avatarRow}
+                        {showAvatarPicker && <div style={{ marginTop: '8px' }}>{avatarGrid(5)}</div>}
+                      </div>
+                    </>
+                  )}
+
+                  {mode === 'login' ? (
+                    <button onClick={handleLogin} disabled={!canLogin} style={S.primary(!canLogin)}>{loading ? 'Logging in...' : 'Enter the Room'}</button>
+                  ) : (
+                    <button onClick={handleRegister} disabled={!canRegister} style={S.primary(!canRegister)}>{loading ? 'Creating Account...' : 'Join the Room'}</button>
+                  )}
+                  <div className="lg-foot" style={{ ...S.muted, marginTop: '12px', fontSize: '11px' }}>
+                    {mode === 'register' ? 'Your PIN is hashed and stored securely' : 'Forgot your PIN? Create a new account'}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -12065,6 +11887,7 @@ function LobbyScreen({ userId, playerName, playerAvatar, onJoinGame, activeTheme
                     </div>
                   </div>);
                 })()}
+                <AccountSection accent="#00e5ff" text="#00e5ff" border="rgba(0,229,255,0.3)" />
               </div>
               <div style={{ display: 'flex', gap: '10px', padding: '12px 16px', borderTop: '1px solid rgba(0,229,255,0.15)' }}>
                 <button onClick={() => setShowPreferences(false)} className="cp-modal-btn-ghost" style={{ flex: 1 }}>Cancel</button>
@@ -12142,6 +11965,8 @@ function LobbyScreen({ userId, playerName, playerAvatar, onJoinGame, activeTheme
                   </div>
                 </div>);
               })()}
+
+              <AccountSection accent="rgba(201,162,74,0.9)" text="#e8e4d9" border="rgba(201,162,74,0.35)" />
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
                 <button onClick={() => setShowPreferences(false)} style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.07)', color: 'rgba(232,228,217,0.7)', border: '1px solid rgba(201,162,74,0.25)', borderRadius: '6px', cursor: 'pointer', fontFamily: "'Cinzel', serif", fontWeight: 'bold' }}>Cancel</button>
@@ -14618,12 +14443,12 @@ function MultiplayerApp() {
 
   const handleEmailPromptSave = async () => {
     const trimmed = emailPromptValue.trim().toLowerCase();
-    if (trimmed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setEmailPromptError('Please enter a valid email address');
       return;
     }
     await database.ref(`users/${userId}`).update({
-      email: trimmed || null,
+      email: trimmed,
       emailPromptShown: true
     });
     setShowEmailPrompt(false);
@@ -14697,7 +14522,7 @@ function MultiplayerApp() {
                 Stay in the Loop
               </h2>
               <p style={{ color: '#555', fontSize: '14px', marginBottom: '20px', lineHeight: '1.5' }}>
-                Add your email to receive game updates, new features, and the occasional survey.
+                Add your email to receive game updates.
                 Your email is never shared.
               </p>
               <input
@@ -15636,9 +15461,35 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
   }, [phase, gameState?.winner, players, userId]);
 
   // Auto-select non-trump cards during discard phase
+  // v2.31.147: only auto-select once per distinct hand. Previously this re-ran on
+  // every Firebase sync (new `hands` array identity), wiping the player's manual
+  // card toggles back to "all non-trump" (user could not discard A♦ / keep Q♥).
+  const discardAutoSelKeyRef = useRef(null);
+  // Diagnostic only (same per-player loggingEnabled toggle): records discard-phase
+  // selection events so a "can't select card X" report can be traced from Firebase.
+  const logDiscardEvent = (type, extra) => {
+    if (!loggingOnRef.current) return;
+    try {
+      const uname = (playerName || '').toLowerCase();
+      if (!uname || !gameId) return;
+      database.ref(`discardLog/${uname}/${gameId}`).push({
+        type, ...extra, seat: mySeatIndex, trump: trumpSuit || null, version: VERSION, ts: Date.now(),
+      }).catch(() => {});
+    } catch (_e) { /* logging must never break play */ }
+  };
   useEffect(() => {
-    if (phase === 'discarding' && currentPlayer === mySeatIndex && trumpSuit) {
+    if (phase !== 'discarding' || currentPlayer !== mySeatIndex) {
+      discardAutoSelKeyRef.current = null;
+      return;
+    }
+    if (trumpSuit) {
       const myHand = hands[mySeatIndex] || [];
+      const selKey = trumpSuit + '|' + myHand.map(c => c.id).join(',');
+      if (discardAutoSelKeyRef.current === selKey) {
+        logDiscardEvent('resync-skipped', { hand: myHand.map(c => c.id) });
+        return;
+      }
+      discardAutoSelKeyRef.current = selKey;
       const nonTrumpIndices = [];
       myHand.forEach((card, idx) => {
         // Use isTrump function which handles A♥ correctly
@@ -15647,6 +15498,7 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
         }
       });
       if (nonTrumpIndices.length > 0) {
+        logDiscardEvent('auto-select', { hand: myHand.map(c => c.id), selected: nonTrumpIndices });
         setSelected(nonTrumpIndices);
       }
     }
@@ -16851,6 +16703,99 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
 
 
   // Handle playing a card
+  // ── Shared badge tracking (v2.31.148) ─────────────────────────────────────
+  // Previously these counters lived only in handlePlayCard (human completes the
+  // trick/round), so rounds/tricks completed by an AI player never counted
+  // (Trump Hoarder/Drainer, Suite Selector, Razor's Edge, Dead in the Water,
+  // Carrying the Team, Sniper, Setter's Touch, Final Stand, Reverse Sweep,
+  // Survivor, Hat Trick, Dominant, Never Say Die). Both paths now call these.
+  // Only refs/state setters are touched; every dynamic value is a parameter so a
+  // stale closure copy is harmless.
+  const trackTrickBadges = ({ iLed, ledIsTrump, winner, winnerTeam, trickNum, highBid, bidWinner, newRoundPts }) => {
+    const myTeam_ = mySeatIndex % 2;
+    const bidderTeam_ = bidWinner % 2;
+    const myTrickWin = winner === mySeatIndex;
+    // trump_drainer: I led trump on this trick (track per-round count + wins)
+    if (iLed && ledIsTrump) {
+      roundMyTrumpLeads.current += 1;
+      if (winnerTeam === myTeam_) roundMyTrumpWins.current += 1;
+    }
+    // setters_touch: 25+ bid, I'm defender, I won this trick, and after it the
+    // set is mathematically LOCKED. Fires at most once per round.
+    if (!roundSettersTouchFired.current && highBid >= 25 && myTrickWin && myTeam_ !== bidderTeam_) {
+      const bidderRoundScore = newRoundPts[bidderTeam_] || 0;
+      const remainingTricks = 5 - (trickNum + 1);
+      const remainingMax = remainingTricks * 5 + 5; // worst case: every remaining trick + bonus to bidder
+      if (bidderRoundScore + remainingMax < highBid) {
+        gameSettersTouchRef.current += 1;
+        roundSettersTouchFired.current = true;
+        console.log(`SETTER'S TOUCH: locked set on ${highBid}-bid (bidder ${bidderRoundScore} + max ${remainingMax} < ${highBid})`);
+      }
+    }
+  };
+
+  const trackRoundBadges = ({ finalRoundPts, newScores, scores, bidderTeam, bidWinner, highBid, trumpSuit, bids }) => {
+    const myTeam = mySeatIndex % 2;
+    const bidderIsMe = bidWinner === mySeatIndex;
+    const made = finalRoundPts[bidderTeam] >= highBid;
+    const myTeamPts = finalRoundPts[myTeam];
+    const oppTeamPts = finalRoundPts[1 - myTeam];
+    // reverse_sweep / survivor: deficit uses scores BEFORE this round
+    {
+      const myPreScore = scores[myTeam] || 0;
+      const oppPreScore = scores[1 - myTeam] || 0;
+      const deficit = oppPreScore - myPreScore;
+      if (deficit > gameMaxDeficitRef.current) gameMaxDeficitRef.current = deficit;
+      if (myPreScore <= 0 && oppPreScore >= 100) gameSurvivorFlagRef.current = true;
+    }
+    if (made) {
+      if (bidderIsMe) {
+        if (finalRoundPts[bidderTeam] - highBid === 0) gameExactBidsMadeRef.current += 1;            // razors_edge
+        if (trumpSuit) gameSuiteSelectorRef.current[trumpSuit] = true;                                 // suite_selector
+        if (roundMyTrumpCount.current <= 2) gameDeadInWaterMadeRef.current += 1;                       // dead_in_water
+        if (highBid >= 20 && roundPartnerDrawCount.current >= 4) gameCarryingTeamMadeRef.current += 1; // carrying_the_team
+        if (Array.isArray(bids) && bids.some((b, i) => i !== bidWinner && b > 0)) gameOverbidsMadeRef.current += 1; // sniper
+        if (roundMyTrumpLeads.current >= 3 && roundMyTrumpLeads.current === roundMyTrumpWins.current) gameTrumpDrainerRef.current += 1; // trump_drainer
+      }
+      if (myTeam === bidderTeam && myTeamPts >= 30) {
+        setGameConsec30s(prev => {
+          const next = prev + 1;
+          setGameMaxConsec30s(m => Math.max(m, next));
+          return next;
+        });
+      } else {
+        setGameConsec30s(0);
+      }
+      if (myTeamPts > oppTeamPts) {
+        setGameRoundWins(prev => {
+          const next = prev + 1;
+          setGameMaxRoundWins(m => Math.max(m, next));
+          return next;
+        });
+      } else {
+        setGameRoundWins(0);
+      }
+    } else {
+      if (myTeam !== bidderTeam) {
+        // final_stand: set opp's bid when making it would have won them the game
+        if ((scores[bidderTeam] || 0) + highBid >= 120) gameFinalStandRef.current += 1;
+        setGameRoundWins(prev => {
+          const next = prev + 1;
+          setGameMaxRoundWins(m => Math.max(m, next));
+          return next;
+        });
+      } else {
+        setGameRoundWins(0);
+      }
+      setGameConsec30s(0);
+    }
+    // trump_hoarder: my team won the round while I held 5+J+A♥ post-draw
+    // (bidder or defender; made or set).
+    if (roundIHaveTop3.current && myTeamPts > oppTeamPts) gameTopTrumpHandWinsRef.current += 1;
+    // never_say_die
+    if (newScores[myTeam] < 0) setGameScoreWentNegative(true);
+  };
+
   const handlePlayCard = useCallback(async (cardIndex) => {
     if (isSpectator) return;
     if (phase !== 'playing') return;
@@ -17018,6 +16963,20 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
 
       if (ledIsTrump) {
         // Trump was led - check who didn't play trump
+        // LOSE_FLOOR (v2.31.145): a follower whose trump did NOT beat what was already
+        // on the table played its LOWEST trump (the AI never sheds a higher one), so every
+        // trump it still holds ranks strictly above the card it just played. Audited in the
+        // simulator: 0 exceptions across 58k such plays. Never set when the play won.
+        let _bestSoFar = -1;
+        newTrickCards.forEach((tc, _i) => {
+          const _r = getTrumpRank(tc.card, trumpSuit);
+          if (_i > 0 && _r >= 0 && _r < _bestSoFar) {
+            const _lf = _r + 1;
+            if (_lf > (newKnownVoids[tc.player].lose_floor || 0)) newKnownVoids[tc.player].lose_floor = _lf;
+          }
+          if (_r > _bestSoFar) _bestSoFar = _r;
+        });
+
         const ledRank = getTrumpRank(ledCard, trumpSuit);
         const allPlayedIds = new Set(cardsPlayed.map(c => c.id));
         // Also include cards from this trick
@@ -17141,32 +17100,8 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
         gameCtDefenderTricksRef.current += 1;
       }
 
-      // Phase 3 per-trick badge increments (host's POV)
-      {
-        const myTeam_ = mySeatIndex % 2;
-        const bidderTeam_ = bidWinner % 2;
-        const iLed = trickLeader === mySeatIndex;
-        const myTrickWin = winner === mySeatIndex;
-        // trump_drainer: I led trump on this trick (track per-round count + wins)
-        if (iLed && ledIsTrump) {
-          roundMyTrumpLeads.current += 1;
-          if (winnerTeam === myTeam_) roundMyTrumpWins.current += 1;
-        }
-        // setters_touch: 25+ bid, I'm defender, I won this trick, and after
-        // it the set is mathematically LOCKED (bidder team's round score +
-        // max remaining points < bid). Fires at most once per round.
-        if (!roundSettersTouchFired.current && highBid >= 25 && myTrickWin
-            && myTeam_ !== bidderTeam_) {
-          const bidderRoundScore = newRoundPts[bidderTeam_] || 0;
-          const remainingTricks = 5 - (trickNum + 1);
-          const remainingMax = remainingTricks * 5 + 5; // worst case: every remaining trick + bonus to bidder
-          if (bidderRoundScore + remainingMax < highBid) {
-            gameSettersTouchRef.current += 1;
-            roundSettersTouchFired.current = true;
-            console.log(`🥷 SETTER'S TOUCH: locked set on ${highBid}-bid (bidder ${bidderRoundScore} + max ${remainingMax} < ${highBid})`);
-          }
-        }
-      }
+      // Per-trick badge tracking (shared with the AI-completes-the-trick path)
+      trackTrickBadges({ iLed: trickLeader === mySeatIndex, ledIsTrump, winner, winnerTeam, trickNum, highBid, bidWinner, newRoundPts });
 
       // Check if round is over
       if (trickNum + 1 >= 5) {
@@ -17196,14 +17131,6 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
         const bidderSeat = SEAT_NAMES[bidWinner];
         const bidderIsMe = bidWinner === mySeatIndex;
         const myTeam = mySeatIndex % 2;
-        // Phase 2b: per-round deficit/survivor tracking (state-of-scores BEFORE this round)
-        {
-          const myPreScore = scores[myTeam] || 0;
-          const oppPreScore = scores[1 - myTeam] || 0;
-          const deficit = oppPreScore - myPreScore;
-          if (deficit > gameMaxDeficitRef.current) gameMaxDeficitRef.current = deficit;
-          if (myPreScore <= 0 && oppPreScore >= 100) gameSurvivorFlagRef.current = true;
-        }
         if (finalRoundPts[bidderTeam] >= highBid) {
           // Made bid - add points
           newScores[bidderTeam] += finalRoundPts[bidderTeam];
@@ -17237,52 +17164,6 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
               setGamePerfect30s(p => p + 1);
             }
             if (!bidderHadTopTrump.current) gameTrumpSlayerRef.current += 1;
-            // Phase 2a per-round increments (bidder side)
-            if (excess === 0) gameExactBidsMadeRef.current += 1;
-            if (trumpSuit) gameSuiteSelectorRef.current[trumpSuit] = true;
-            if (roundMyTrumpCount.current <= 2) gameDeadInWaterMadeRef.current += 1;
-            if (highBid >= 20 && roundPartnerDrawCount.current >= 4) {
-              gameCarryingTeamMadeRef.current += 1;
-            }
-            // Phase 2b: sniper — I'm bidder and at least one other player
-            // had a non-pass bid > 0 (= I overbid them).
-            if (Array.isArray(bids)
-                && bids.some((b, i) => i !== bidWinner && b > 0)) {
-              gameOverbidsMadeRef.current += 1;
-            }
-            // Phase 3: trump_drainer — I'm bidder, led trump on 3+ tricks
-            // AND won ALL of those leads.
-            if (roundMyTrumpLeads.current >= 3
-                && roundMyTrumpLeads.current === roundMyTrumpWins.current) {
-              gameTrumpDrainerRef.current += 1;
-            }
-          }
-          // Phase 2a: trump_hoarder fires when MY team wins the round AND I held
-          // all top-3 trump (5+J+A♥) at round start (post-draw). Applies whether
-          // I was bidder or defender.
-          if (roundIHaveTop3.current && finalRoundPts[myTeam] > finalRoundPts[1 - myTeam]) {
-            gameTopTrumpHandWinsRef.current += 1;
-          }
-          // Track consecutive 30-pt rounds and dominant streak (for all players on my team)
-          const myTeamPts = finalRoundPts[myTeam];
-          const oppTeamPts = finalRoundPts[1 - myTeam];
-          if (myTeam === bidderTeam && myTeamPts >= 30) {
-            setGameConsec30s(prev => {
-              const next = prev + 1;
-              setGameMaxConsec30s(m => Math.max(m, next));
-              return next;
-            });
-          } else {
-            setGameConsec30s(0);
-          }
-          if (myTeamPts > oppTeamPts) {
-            setGameRoundWins(prev => {
-              const next = prev + 1;
-              setGameMaxRoundWins(m => Math.max(m, next));
-              return next;
-            });
-          } else {
-            setGameRoundWins(0);
           }
         } else {
           // Missed bid - lose bid amount (double penalty for 30-for-60)
@@ -17306,32 +17187,15 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
             if (gameOppSetsRef.current >= 3 && !gameSet3InGameRef.current) {
               gameSet3InGameRef.current = true; // award once per game
             }
-            // Phase 2b: final_stand — set opp's bid when making it would
-            // have won them the game (opp pre-round score + bid ≥ 120).
-            const oppPreScore = scores[bidderTeam] || 0;
-            if (oppPreScore + highBid >= 120) {
-              gameFinalStandRef.current += 1;
-            }
           }
-          // Round wins streak: defending team gets points, bidding team loses
-          if (myTeam !== bidderTeam) {
-            setGameRoundWins(prev => {
-              const next = prev + 1;
-              setGameMaxRoundWins(m => Math.max(m, next));
-              return next;
-            });
-          } else {
-            setGameRoundWins(0);
-          }
-          setGameConsec30s(0);
         }
         
         // Other team always gets their points
         newScores[1 - bidderTeam] += finalRoundPts[1 - bidderTeam];
         console.log(`Team ${1 - bidderTeam} gets ${finalRoundPts[1 - bidderTeam]} points`);
 
-        // Track if my team's score went negative (for never_say_die badge)
-        if (newScores[myTeam] < 0) setGameScoreWentNegative(true);
+        // Round-end badge tracking (shared with the AI-completes-the-round path)
+        trackRoundBadges({ finalRoundPts, newScores, scores, bidderTeam, bidWinner, highBid, trumpSuit, bids });
 
         console.log('📊 New scores:', newScores);
         
@@ -17880,6 +17744,20 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
 
         if (ledIsTrump) {
           // Trump was led - check who didn't play trump
+          // LOSE_FLOOR (v2.31.145): a follower whose trump did NOT beat what was already
+          // on the table played its LOWEST trump (the AI never sheds a higher one), so every
+          // trump it still holds ranks strictly above the card it just played. Audited in the
+          // simulator: 0 exceptions across 58k such plays. Never set when the play won.
+          let _bestSoFar = -1;
+          newTrickCards.forEach((tc, _i) => {
+            const _r = getTrumpRank(tc.card, trumpSuit);
+            if (_i > 0 && _r >= 0 && _r < _bestSoFar) {
+              const _lf = _r + 1;
+              if (_lf > (newKnownVoids[tc.player].lose_floor || 0)) newKnownVoids[tc.player].lose_floor = _lf;
+            }
+            if (_r > _bestSoFar) _bestSoFar = _r;
+          });
+
           const ledRank = getTrumpRank(ledCard, trumpSuit);
           const allPlayedIds = new Set(cardsPlayed.map(c => c.id));
           newTrickCards.forEach(tc => allPlayedIds.add(tc.card.id));
@@ -17994,6 +17872,9 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
           gameCtDefenderTricksRef.current += 1;
         }
 
+        // Per-trick badge tracking (shared with the human-completes-the-trick path)
+        trackTrickBadges({ iLed: trickLeader === mySeatIndex, ledIsTrump, winner, winnerTeam, trickNum, highBid, bidWinner, newRoundPts });
+
         if (trickNum + 1 >= 5) {
           console.log('🎮 AI: Round complete!');
           
@@ -18049,6 +17930,9 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
             }
           }
           newScores[1 - bidderTeam] += finalRoundPts[1 - bidderTeam];
+
+          // Round-end badge tracking (shared with the human-completes-the-round path)
+          trackRoundBadges({ finalRoundPts, newScores, scores, bidderTeam, bidWinner, highBid, trumpSuit, bids });
 
           // Update history for score table
           let usRoundScore, themRoundScore;
@@ -18924,6 +18808,7 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
                       mid={myHand.length > 6}
                       onClick={() => {
                         if (phase === 'discarding' && isMyTurn) {
+                          logDiscardEvent('tap', { idx: i, card: card.id, hand: myHand.map(c => c.id), selectedBefore: selected });
                           setSelected(prev =>
                             prev.includes(i) ? prev.filter(x => x !== i) : [...prev, i]
                           );
@@ -20061,5 +19946,22 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
 
 ReactDOM.createRoot(document.getElementById('root')).render(<MultiplayerApp />);
   </script>
+<script>(function(){
+  var el=null;
+  function show(){
+    if(el)return;
+    el=document.createElement("div");
+    el.setAttribute("role","alert");
+    el.style.cssText="position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(5,31,12,.96);color:#fff;font-family:Inter,system-ui,sans-serif;text-align:center";
+    el.innerHTML='<div style="max-width:340px"><div style="font-size:44px;margin-bottom:12px">&#128246;</div><div style="font-size:20px;font-weight:700;margin-bottom:10px;color:#e0c070">No internet connection</div><div style="font-size:15px;line-height:1.5;opacity:.9">A network connection is required to play.</div></div>';
+    document.body.appendChild(el);
+  }
+  function hide(){ if(el){el.remove();el=null;} }
+  function check(){ if(navigator.onLine===false)show(); else hide(); }
+  window.addEventListener("offline",check);
+  window.addEventListener("online",check);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",check);else check();
+})();</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>
 </body>
 </html>
