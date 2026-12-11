@@ -2689,7 +2689,7 @@
   }
 
   /* ── Irish Login Screen ── */
-  .theme-irish .irish-login-bg {
+  .theme-irish.irish-login-bg {
     background-color: #180b03;
     background-image:
       radial-gradient(ellipse 95% 55% at 50% -5%, rgba(255,210,136,0.28) 0%, rgba(255,180,110,0.1) 30%, transparent 60%),
@@ -2702,7 +2702,7 @@
     background-size: cover;
     background-attachment: fixed;
   }
-  .theme-irish .irish-login-bg::after {
+  .theme-irish.irish-login-bg::after {
     content: '';
     position: fixed;
     inset: 0;
@@ -3481,7 +3481,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.162';
+const VERSION = '2.31.163';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -7884,6 +7884,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.163', date: 'Dec 2026', changes: ['Login screen fix: the dark wood background now shows behind the sign-in panel (it was plain white).'] },
     { version: '2.31.162', date: 'Dec 2026', changes: ['New login screen styled like the Card Room lobby: dark panel, gold trim and gold buttons, with Continue with Google first. Still scrolls and compacts on small screens.'] },
     { version: '2.31.161', date: 'Dec 2026', changes: ['Preferences now shows which Google account is linked to your player.'] },
     { version: '2.31.160', date: 'Dec 2026', changes: ['Google sign-in: if your Google account is not linked yet, the new-player screen now has an option to link it to your existing username and PIN account and sign in. Google button uses the faster one-tap sheet.'] },
