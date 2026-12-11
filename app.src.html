@@ -3542,6 +3542,27 @@ function GoogleSignInButton({ onToken, onError }) {
   return <div ref={boxRef} style={{ display: 'flex', justifyContent: 'center', minHeight: '44px' }} />;
 }
 
+// v2.31.163: Sign in with Apple. Only the iOS app shows this button; the native
+// shell calls window.__45sApple.onToken(identityToken). Web/Android unaffected.
+const isIosApp = () => typeof window !== 'undefined' && !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.Apple45s);
+function AppleSignInButton({ onToken, onError }) {
+  const cb = useRef({ onToken, onError });
+  cb.current = { onToken, onError };
+  useEffect(() => {
+    window.__45sApple = {
+      onToken: (t) => cb.current.onToken(t),
+      onError: (m) => cb.current.onError && cb.current.onError(m)
+    };
+    return () => { delete window.__45sApple; };
+  }, []);
+  return (
+    <button onClick={() => { try { window.webkit.messageHandlers.Apple45s.postMessage('signIn'); } catch (e) { if (onError) onError('Apple sign-in is unavailable.'); } }}
+      style={{ width: '100%', padding: '13px 16px', borderRadius: '999px', border: '1px solid #fff', background: '#000', color: '#fff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' }}>
+      {''} Continue with Apple
+    </button>
+  );
+}
+
 function AccountSection({ accent, text, border }) {
   const doLogout = () => {
     if (window.confirm('Log out? You will need to sign in again.')) {
@@ -3580,6 +3601,27 @@ function AccountSection({ accent, text, border }) {
     }
     setLinkBusy(false);
   };
+  // v2.31.163: in-app account deletion (Play + App Store requirement).
+  const [delOpen, setDelOpen] = useState(false);
+  const [delPin, setDelPin] = useState('');
+  const [delMsg, setDelMsg] = useState('');
+  const [delBusy, setDelBusy] = useState(false);
+  const runDelete = async (creds) => {
+    setDelBusy(true); setDelMsg('');
+    try {
+      await deleteAccountFn(creds);
+      ['userId', 'playerName', 'playerAvatar', '45s_username', '45s_userId', '45s_avatar'].forEach(k => localStorage.removeItem(k));
+      window.location.reload();
+    } catch (e) {
+      const code = (e && e.code) || '';
+      if (code === 'functions/permission-denied') setDelMsg('Incorrect PIN.');
+      else if (code === 'functions/resource-exhausted') setDelMsg('Too many attempts. Try again later.');
+      else if (code === 'functions/unauthenticated') setDelMsg('Sign-in expired. Please try again.');
+      else if (code === 'functions/not-found') setDelMsg('That sign-in is not linked to this account.');
+      else setDelMsg('Could not delete the account. Please try again.');
+      setDelBusy(false);
+    }
+  };
   return (
     <div style={{ marginBottom: '20px' }}>
       <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '1.5px', color: accent, textTransform: 'uppercase', marginBottom: '10px', opacity: 0.8 }}>Account</div>
@@ -3607,6 +3649,29 @@ function AccountSection({ accent, text, border }) {
         <button onClick={doLogout}
           style={{ flex: 1, minWidth: '120px', padding: '10px', borderRadius: '6px', border: '1px solid #c0392b', background: 'rgba(192,57,43,0.15)', color: '#ff8a80', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Log out</button>
       </div>
+      {uid && !delOpen && (
+        <div onClick={() => setDelOpen(true)} style={{ marginTop: '12px', textAlign: 'center', fontSize: '12px', color: '#ff8a80', textDecoration: 'underline', cursor: 'pointer', opacity: 0.85 }}>Delete my account</div>
+      )}
+      {uid && delOpen && (
+        <div style={{ marginTop: '12px', padding: '10px', borderRadius: '6px', border: '1px solid #c0392b' }}>
+          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>This permanently deletes your account, stats, badges and username. It cannot be undone. Confirm with your PIN{linked === true ? ' or with Google' : ''}{isIosApp() ? ' or with Apple' : ''}.</div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <input type="password" inputMode="numeric" maxLength={4} value={delPin} placeholder="Your PIN"
+              onChange={(e) => { if (/^d{0,4}$/.test(e.target.value)) setDelPin(e.target.value); }}
+              style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid ' + border, background: 'rgba(0,0,0,0.25)', color: text, fontSize: '16px' }} />
+            <button onClick={() => runDelete({ username: uname, pin: delPin })} disabled={delBusy || delPin.length !== 4}
+              style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', background: '#c0392b', color: '#fff', fontWeight: 'bold', cursor: 'pointer', opacity: (delBusy || delPin.length !== 4) ? 0.5 : 1 }}>Delete</button>
+          </div>
+          {linked === true && !isIosApp() && (
+            <div style={{ marginTop: '10px' }}><GoogleSignInButton onToken={(t) => runDelete({ idToken: t })} onError={setDelMsg} /></div>
+          )}
+          {isIosApp() && (
+            <div style={{ marginTop: '10px' }}><AppleSignInButton onToken={(t) => runDelete({ appleToken: t })} onError={setDelMsg} /></div>
+          )}
+          {delMsg && <div style={{ fontSize: '12px', color: '#ff8a80', marginTop: '6px' }}>{delMsg}</div>}
+          <div onClick={() => { setDelOpen(false); setDelPin(''); setDelMsg(''); }} style={{ marginTop: '8px', textAlign: 'center', fontSize: '12px', color: text, opacity: 0.7, cursor: 'pointer' }}>Cancel</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -4592,6 +4657,10 @@ const registerPinFn = functions.httpsCallable('registerPin');
 const googleLoginFn = functions.httpsCallable('googleLogin');
 const googleCreateAccountFn = functions.httpsCallable('googleCreateAccount');
 const googleLinkFn = functions.httpsCallable('googleLink');
+const appleLoginFn = functions.httpsCallable('appleLogin');
+const appleCreateAccountFn = functions.httpsCallable('appleCreateAccount');
+const appleLinkFn = functions.httpsCallable('appleLink');
+const deleteAccountFn = functions.httpsCallable('deleteAccount');
 // Mints an Agora RTC token bound to the channel + user. Called from
 // VoiceChat.join() before connecting to Agora — server verifies the user
 // is a player in the requested game.
@@ -9361,13 +9430,39 @@ function LoginScreen({ onLogin }) {
     }
   };
 
+  const handleAppleToken = async (idToken) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const resp = await appleLoginFn({ idToken });
+      const d = (resp && resp.data) || {};
+      if (d.needsUsername) {
+        setGooglePending({ idToken, email: d.email || '', provider: 'apple' });
+        setLoading(false);
+        return;
+      }
+      const userId = d.uid;
+      const userSnap = await database.ref('users/' + userId).once('value');
+      const userData = userSnap.val() || {};
+      await database.ref('users/' + userId + '/lastLogin').set(Date.now());
+      localStorage.setItem('45s_username', userData.username || '');
+      localStorage.setItem('45s_userId', userId);
+      localStorage.setItem('45s_avatar', userData.avatar || '');
+      onLogin(userId, userData.username || '', userData.avatar);
+    } catch (e) {
+      debug.error('Apple login failed:', e);
+      setError('Apple sign-in failed. Please try again.');
+      setLoading(false);
+    }
+  };
+
   const handleGoogleLinkExisting = async () => {
     const name = username.trim();
     if (!name || pin.length !== 4) { setError('Enter your username and 4-digit PIN'); return; }
     setLoading(true);
     setError(null);
     try {
-      const resp = await googleLinkFn({ idToken: googlePending.idToken, username: name, pin });
+      const resp = await (googlePending.provider === 'apple' ? appleLinkFn : googleLinkFn)({ idToken: googlePending.idToken, username: name, pin });
       const userId = resp && resp.data && resp.data.uid;
       if (!userId) throw new Error('no uid');
       const userSnap = await database.ref('users/' + userId).once('value');
@@ -9380,9 +9475,9 @@ function LoginScreen({ onLogin }) {
     } catch (e) {
       const code = (e && e.code) || '';
       if (code === 'functions/permission-denied') setError('Incorrect username or PIN');
-      else if (code === 'functions/already-exists') setError('That Google account is already linked to another player.');
+      else if (code === 'functions/already-exists') setError('That ' + (googlePending && googlePending.provider === 'apple' ? 'Apple' : 'Google') + ' account is already linked to another player.');
       else if (code === 'functions/resource-exhausted') setError('Too many attempts. Try again later.');
-      else if (code === 'functions/unauthenticated') { setError('Google sign-in expired. Please sign in again.'); setGooglePending(null); setGoogleLinkMode(false); }
+      else if (code === 'functions/unauthenticated') { setError('Sign-in expired. Please sign in again.'); setGooglePending(null); setGoogleLinkMode(false); }
       else { debug.error('Google link failed:', e); setError('Could not link. Please try again.'); }
       setLoading(false);
     }
@@ -9394,7 +9489,7 @@ function LoginScreen({ onLogin }) {
     setLoading(true);
     setError(null);
     try {
-      const resp = await googleCreateAccountFn({ idToken: googlePending.idToken, username: name, avatar: selectedAvatar });
+      const resp = await (googlePending.provider === 'apple' ? appleCreateAccountFn : googleCreateAccountFn)({ idToken: googlePending.idToken, username: name, avatar: selectedAvatar });
       const userId = resp && resp.data && resp.data.uid;
       if (!userId) throw new Error('no uid');
       localStorage.setItem('45s_username', name);
@@ -9405,7 +9500,7 @@ function LoginScreen({ onLogin }) {
       const code = (e && e.code) || '';
       if (code === 'functions/already-exists') setError('Username already taken');
       else if (code === 'functions/invalid-argument') setError('That username is not allowed. Avoid . # $ [ ] /');
-      else if (code === 'functions/unauthenticated') { setError('Google sign-in expired. Please sign in again.'); setGooglePending(null); }
+      else if (code === 'functions/unauthenticated') { setError('Sign-in expired. Please sign in again.'); setGooglePending(null); }
       else { debug.error('Google create failed:', e); setError('Could not create account. Please try again.'); }
       setLoading(false);
     }
@@ -9480,11 +9575,13 @@ function LoginScreen({ onLogin }) {
               {googlePending ? (
                 <div className="lg-field" style={{ marginBottom: '4px' }}>
                   <div style={{ fontFamily: "'Cinzel', serif", fontSize: '15px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>{googleLinkMode ? 'Link your account' : 'Pick your game name'}</div>
-                  {googlePending.email && <div className="lg-sub" style={S.muted}>Signed in with Google ({googlePending.email})</div>}
+                  {googlePending.email && <div className="lg-sub" style={S.muted}>Signed in with {googlePending.provider === 'apple' ? 'Apple' : 'Google'} ({googlePending.email})</div>}
                 </div>
               ) : (
                 <div className="lg-field" style={{ marginBottom: pinFormVisible ? '10px' : '0' }}>
-                  <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />
+                  {isIosApp()
+                    ? <AppleSignInButton onToken={handleAppleToken} onError={setError} />
+                    : <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />}
                   {!showPinForm ? (
                     <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Existing account (name + PIN)</div>
                   ) : (
