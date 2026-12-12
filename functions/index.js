@@ -296,6 +296,9 @@ const APPLE_KEY_ID = '8UAC39AW2W';
 const APPLE_SIWA_KEY = defineSecret('APPLE_SIWA_KEY');
 const appleKeys = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
 const APPLE_OPTS = { region: 'us-central1', secrets: [APPLE_SIWA_KEY] };
+// Apple subjects look like 001185.0546...0121; RTDB keys can't contain '.',
+// so store them with ',' (never present in an Apple subject) instead.
+const appleKey = (sub) => String(sub).replace(/\./g, ',');
 
 async function verifyAppleToken(idToken) {
   if (!idToken || typeof idToken !== 'string') {
@@ -368,7 +371,7 @@ async function saveAppleRefresh(a, code) {
   try {
     const refreshToken = await appleExchangeCode(code, a.aud);
     if (refreshToken) {
-      await admin.database().ref('appleAuth/' + a.sub).update({ refreshToken, clientId: a.aud });
+      await admin.database().ref('appleAuth/' + appleKey(a.sub)).update({ refreshToken, clientId: a.aud });
     }
   } catch (e) {
     console.warn('Apple code exchange failed:', e.message);
@@ -377,7 +380,7 @@ async function saveAppleRefresh(a, code) {
 
 exports.appleLogin = onCall(APPLE_OPTS, async (req) => {
   const a = await verifyAppleToken(req.data && req.data.idToken);
-  const rec = (await admin.database().ref('appleAuth/' + a.sub).get()).val();
+  const rec = (await admin.database().ref('appleAuth/' + appleKey(a.sub)).get()).val();
   if (rec && rec.uid) {
     if (a.email) {
       admin.database().ref('users/' + rec.uid + '/appleEmail').set(a.email).catch(() => {});
@@ -398,7 +401,7 @@ exports.appleCreateAccount = onCall(APPLE_OPTS, async (req) => {
   const u = username.toLowerCase();
   const db = admin.database();
 
-  const existing = (await db.ref('appleAuth/' + a.sub).get()).val();
+  const existing = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
   if (existing && existing.uid) {
     return { ok: true, uid: existing.uid, username: null };
   }
@@ -431,7 +434,7 @@ exports.appleCreateAccount = onCall(APPLE_OPTS, async (req) => {
       winPercentage: 0, currentStreak: 0, streakType: 'W',
     },
   });
-  await db.ref('appleAuth/' + a.sub).set({ uid, email: a.email || null });
+  await db.ref('appleAuth/' + appleKey(a.sub)).set({ uid, email: a.email || null });
   await saveAppleRefresh(a, req.data && req.data.code);
   await db.ref('loggingEnabled/' + u).set(true);
   return { ok: true, uid, username: u };
@@ -456,11 +459,11 @@ exports.appleLink = onCall(APPLE_OPTS, async (req) => {
   await ref.remove();
   const uid = (await db.ref('auth/' + u + '/uid').get()).val();
   if (!uid) throw new HttpsError('failed-precondition', 'Account has no uid.');
-  const taken = (await db.ref('appleAuth/' + a.sub).get()).val();
+  const taken = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
   if (taken && taken.uid && taken.uid !== uid) {
     throw new HttpsError('already-exists', 'That Apple account is already linked to another player.');
   }
-  await db.ref('appleAuth/' + a.sub).set({ uid, email: a.email || null });
+  await db.ref('appleAuth/' + appleKey(a.sub)).set({ uid, email: a.email || null });
   await saveAppleRefresh(a, req.data && req.data.code);
   const updates = { appleLinked: true, appleEmail: a.email || null };
   const hasEmail = (await db.ref('users/' + uid + '/email').get()).val();
@@ -515,7 +518,7 @@ exports.deleteAccount = onCall(APPLE_OPTS, async (req) => {
     uid = rec && rec.uid;
   } else if (d.appleToken) {
     const a = await verifyAppleToken(d.appleToken);
-    const rec = (await db.ref('appleAuth/' + a.sub).get()).val();
+    const rec = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
     uid = rec && rec.uid;
     if (typeof d.appleCode === 'string' && d.appleCode) freshApple = { code: d.appleCode, aud: a.aud };
   } else if (d.username && d.pin !== undefined && d.pin !== null && d.pin !== '') {
