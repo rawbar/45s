@@ -5470,10 +5470,12 @@ function decideBid(hand, currentHighBid, playerIndex, dealer, teamScores, oppSco
     // v2.31.165 exception: when THEY need only 5 (115) a bid of 15 survives only if we take
     // all five tricks and the 5 bonus (30). With a lone 5 of trump (no J, no A-hearts) and
     // fewer than 3 trump that happens 11-17% of the time, less than a bagged dealer fails
-    // to make their forced 15 (~24%), so pass and bag. Rig, random deals, THEM 115:
-    // rule alone -0.5pt, with this exception positive; 110 and 105 unchanged.
+    // to make their forced 15 (~24%), so pass and bag. Only while we are more than 25 from
+    // winning (weNeed > 25): at 95+ a made 20-25 wins us the game, and bidding is far better
+    // (alive-or-win 38% at 95, 64% at 100 vs 23% bagging). Rig, random deals, THEM 115:
+    // rule alone -0.5pt, with this exception +0.8pt; 110 and 105 unchanged.
     if (!cutthroat && oppHasDealer && currentHighBid === 0 && weNeed > 15 && theyNeed <= 15 && can20At60Pct
-        && !(theyNeed <= 5 && has5 && !hasJ && !hasAH && trumpCount < 3)) {
+        && !(theyNeed <= 5 && weNeed > 25 && has5 && !hasJ && !hasAH && trumpCount < 3)) {
       console.log(`🚨 They need ${theyNeed} - hand can make 20, opening 15 instead of bagging the dealer`);
       return { bid: 15, suit };
     }
@@ -7890,7 +7892,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
-    { version: '2.31.165', date: 'Dec 2026', changes: ['Partner games: when the opposing dealer is at 115 (needs only 5) and the AI holds just the 5 of trump with fewer than 3 trump, it now passes and bags the dealer instead of opening 15. Staying alive there needs a full 30, which that hand rarely makes. Other scores are unchanged.'] },
+    { version: '2.31.165', date: 'Dec 2026', changes: ['Partner games: when the opposing dealer is at 115 (needs only 5) and the AI holds just the 5 of trump with fewer than 3 trump while its team is more than 25 points from winning, it now passes and bags the dealer instead of opening 15. Staying alive there needs a full 30, which that hand rarely makes. Other scores are unchanged.'] },
     { version: '2.31.163', date: 'Dec 2026', changes: ['Login screen fix: the dark wood background now shows behind the sign-in panel (it was plain white).'] },
     { version: '2.31.162', date: 'Dec 2026', changes: ['New login screen styled like the Card Room lobby: dark panel, gold trim and gold buttons, with Continue with Google first. Still scrolls and compacts on small screens.'] },
     { version: '2.31.161', date: 'Dec 2026', changes: ['Preferences now shows which Google account is linked to your player.'] },
