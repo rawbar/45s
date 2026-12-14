@@ -23,7 +23,7 @@
   <!-- Audio & Effects -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/howler/2.2.4/howler.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.20.0.js"></script>
+  <!-- v2.31.167: Agora voice SDK no longer loaded (voice chat disabled; see VOICE_ENABLED). -->
   <style>
     @font-face { font-family: 'Cinzel'; font-style: normal; font-weight: 500; font-display: swap; src: url(https://fonts.gstatic.com/s/cinzel/v26/8vIU7ww63mVu7gtR-kwKxNvkNOjw-uTnTYo.ttf) format('truetype'); }
     @font-face { font-family: 'Cinzel'; font-style: normal; font-weight: 700; font-display: swap; src: url(https://fonts.gstatic.com/s/cinzel/v26/8vIU7ww63mVu7gtR-kwKxNvkNOjw-jHgTYo.ttf) format('truetype'); }
@@ -3481,7 +3481,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.166';
+const VERSION = '2.31.167';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -4100,6 +4100,10 @@ const SoundManager = (() => {
 })();
 
 // ─── Voice Chat (Agora) ──────────────────────────────────────────────────────
+// v2.31.167: voice chat is disabled everywhere (cost and misuse risk). With this
+// false, VoiceChat.join() does nothing and every voice button is hidden. The code is
+// kept so it can be turned back on: set true and restore the Agora <script> tag in <head>.
+const VOICE_ENABLED = false;
 const VoiceChat = (() => {
   const APP_ID = '5a005fca7bf0401c9df7fd6665a99c28';
   let _client = null;
@@ -4125,6 +4129,7 @@ const VoiceChat = (() => {
     onSpeaking(cb) { _onSpeaking = cb; },
 
     async join(gameId, userId) {
+      if (!VOICE_ENABLED) return;
       if (_active) return;
       if (typeof AgoraRTC === 'undefined') {
         throw new Error('Agora SDK not loaded — check connection and reload');
@@ -7963,6 +7968,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.167', date: 'Dec 2026', changes: ['Voice chat has been disabled.'] },
     { version: '2.31.166', date: 'Dec 2026', changes: ['Delete my account: Preferences now has a Delete my account option that permanently removes your account, stats and username.', 'iPhone app: sign in with Apple. Existing name and PIN players link their Apple ID the first time they sign in on iPhone.'] },
     { version: '2.31.165', date: 'Dec 2026', changes: ['Partner games: when the opposing dealer is at 115 (needs only 5) and the AI holds just the 5 of trump with fewer than 3 trump while its team is more than 25 points from winning, it now passes and bags the dealer instead of opening 15. Staying alive there needs a full 30, which that hand rarely makes. Other scores are unchanged.'] },
     { version: '2.31.163', date: 'Dec 2026', changes: ['Login screen fix: the dark wood background now shows behind the sign-in panel (it was plain white).'] },
@@ -14172,7 +14178,7 @@ function WaitingRoom({ gameId, userId, playerName, playerAvatar, mySeat, onStart
             WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent',
             textAlign: 'center', flex: 1, minWidth: 0
           }}>{game.name || 'Waiting Room'}</div>
-          {voiceEnabled ? (
+          {VOICE_ENABLED && (voiceEnabled ? (
             <button onClick={handleToggleVoiceMute} style={{
               display: 'flex', alignItems: 'center', gap: '4px',
               padding: '6px 9px', minHeight: '34px',
@@ -14192,7 +14198,7 @@ function WaitingRoom({ gameId, userId, playerName, playerAvatar, mySeat, onStart
               background: 'transparent',
               border: '1px solid rgba(201,162,74,0.3)'
             }}>🎤 Voice</button>
-          )}
+          ))}
         </div>
 
         {/* Content */}
@@ -14297,8 +14303,8 @@ function WaitingRoom({ gameId, userId, playerName, playerAvatar, mySeat, onStart
             {renderIrishSeat('South', 'south')}
           </div>
 
-          {/* Voice row */}
-          <div style={{
+          {/* Voice row (hidden while VOICE_ENABLED is false) */}
+          {VOICE_ENABLED && <div style={{
             display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0,
             padding: '8px 10px',
             background: 'rgba(10,6,2,0.4)', border: '1px solid rgba(201,162,74,0.15)', borderRadius: '4px'
@@ -14339,7 +14345,7 @@ function WaitingRoom({ gameId, userId, playerName, playerAvatar, mySeat, onStart
                 borderRadius: '3px', cursor: hasOtherHumans ? 'pointer' : 'default', textTransform: 'uppercase'
               }}>Join</button>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Bottom action area */}
@@ -14473,6 +14479,7 @@ function WaitingRoom({ gameId, userId, playerName, playerAvatar, mySeat, onStart
 
         {(() => {
           const hp = Object.values(game.players || {}).filter(p => p && !p.isAI);
+          if (!VOICE_ENABLED) return null;
           const hasOthers = hp.filter(p => p.userId !== userId).length > 0;
           const vList = Object.values(voiceUsers).filter(v => v && v.enabled);
           return (

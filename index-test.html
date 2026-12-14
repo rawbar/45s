@@ -23,7 +23,7 @@
   <!-- Audio & Effects -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/howler/2.2.4/howler.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <!-- v2.31.167: Agora voice SDK no longer loaded (voice chat turned off; see VOICE_ENABLED). -->
+  <!-- v2.31.167: Agora voice SDK no longer loaded (voice chat disabled; see VOICE_ENABLED). -->
   <style>
     @font-face { font-family: 'Cinzel'; font-style: normal; font-weight: 500; font-display: swap; src: url(https://fonts.gstatic.com/s/cinzel/v26/8vIU7ww63mVu7gtR-kwKxNvkNOjw-uTnTYo.ttf) format('truetype'); }
     @font-face { font-family: 'Cinzel'; font-style: normal; font-weight: 700; font-display: swap; src: url(https://fonts.gstatic.com/s/cinzel/v26/8vIU7ww63mVu7gtR-kwKxNvkNOjw-jHgTYo.ttf) format('truetype'); }
@@ -4100,7 +4100,7 @@ const SoundManager = (() => {
 })();
 
 // ─── Voice Chat (Agora) ──────────────────────────────────────────────────────
-// v2.31.167: voice chat is turned off everywhere (cost and misuse risk). With this
+// v2.31.167: voice chat is disabled everywhere (cost and misuse risk). With this
 // false, VoiceChat.join() does nothing and every voice button is hidden. The code is
 // kept so it can be turned back on: set true and restore the Agora <script> tag in <head>.
 const VOICE_ENABLED = false;
@@ -7968,7 +7968,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
-    { version: '2.31.167', date: 'Dec 2026', changes: ['Voice chat has been turned off.'] },
+    { version: '2.31.167', date: 'Dec 2026', changes: ['Voice chat has been disabled.'] },
     { version: '2.31.166', date: 'Dec 2026', changes: ['Delete my account: Preferences now has a Delete my account option that permanently removes your account, stats and username.', 'iPhone app: sign in with Apple. Existing name and PIN players link their Apple ID the first time they sign in on iPhone.'] },
     { version: '2.31.165', date: 'Dec 2026', changes: ['Partner games: when the opposing dealer is at 115 (needs only 5) and the AI holds just the 5 of trump with fewer than 3 trump while its team is more than 25 points from winning, it now passes and bags the dealer instead of opening 15. Staying alive there needs a full 30, which that hand rarely makes. Other scores are unchanged.'] },
     { version: '2.31.163', date: 'Dec 2026', changes: ['Login screen fix: the dark wood background now shows behind the sign-in panel (it was plain white).'] },
