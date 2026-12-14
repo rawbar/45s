@@ -23,12 +23,12 @@
 
 <h2>Information we collect</h2>
 <ul>
-  <li><strong>Account information.</strong> When you register you choose a username, a 4-digit PIN and an avatar. Your PIN is verified on our server and stored only as a one-way hash; we cannot read it.</li>
-  <li><strong>Sign in with Google or Apple (optional).</strong> Instead of, or in addition to, a PIN, you can sign in with Google, or with Apple in our iPhone app. From Google we receive a stable account identifier and your email address. From Apple we receive a stable Apple user identifier and, if you choose to share it, your email address, which may be an Apple private relay address. We do not request your name from Apple. We store the identifier, linked to your game account, so you can sign in, and we store the email address with your account. For Apple, we also store a token that Apple issues so that we can revoke your Sign in with Apple authorization when you delete your account; we do not use it for anything else.</li>
+  <li><strong>Account information.</strong> When you register you choose a username (your game name) and an avatar.</li>
+  <li><strong>Sign in with Google or Apple.</strong> Players sign in with Google, or with Apple in our iPhone app. From Google we receive a stable account identifier and your email address. From Apple we receive a stable Apple user identifier and, if you choose to share it, your email address, which may be an Apple private relay address. We do not request your name from Apple. We store the identifier, linked to your game account, so you can sign in, and we store the email address with your account. For Apple, we also store a token that Apple issues so that we can revoke your Sign in with Apple authorization when you delete your account; we do not use it for anything else.</li>
   <li><strong>Email address.</strong> We collect your email address so that we can send you emails about game updates. We do not use it for promotion or marketing, and we do not sell or share it.</li>
   <li><strong>Gameplay and stats.</strong> Games you play (including games against the computer), scores, wins and losses, streaks, badges earned, your theme setting, and when you last logged in.</li>
   <li><strong>Gameplay logs.</strong> For registered players, the Game records diagnostic logs of in-game decisions (such as bids, discards and cards played) tied to your username. They are recorded to improve the computer opponents' play and to find and fix bugs.</li>
-  <li><strong>Voice chat (optional).</strong> In online games with other people you can use voice chat. If you allow microphone access, your voice is transmitted in real time to the other players in that game through our voice provider, Agora. We do not record or store voice audio.</li>
+  <li><strong>Older accounts with a PIN.</strong> Some accounts, mainly older ones, use a username and 4-digit PIN instead of Google or Apple sign-in. The PIN is verified on our server and stored only as a one-way hash; we cannot read it. PIN sign-in is being phased out.</li>
   <li><strong>Information stored on your device.</strong> Your user ID, username and avatar are saved in your device's local storage so you stay signed in. A service worker caches the Game's files so it loads faster.</li>
   <li><strong>Technical information.</strong> Like any web service, our hosting and infrastructure providers (see below) may receive your IP address, device and browser type, and the pages or files requested.</li>
 </ul>
@@ -50,7 +50,6 @@
 <p>We use these providers to run the Game. They process data on our behalf, only to provide their service, under their own terms and privacy policies:</p>
 <ul>
   <li><strong>Google Firebase</strong> (Realtime Database, Cloud Functions and App Check, which uses Google reCAPTCHA to tell real app instances from bots) for accounts, game data and security.</li>
-  <li><strong>Agora</strong> for real-time voice chat.</li>
   <li><strong>Google and Apple</strong> to verify your identity when you choose to sign in with them.</li>
   <li><strong>GitHub Pages</strong> for hosting the website and app files.</li>
   <li><strong>Google Fonts and content delivery networks</strong> (such as cdnjs) that deliver fonts and code libraries, and so may see your IP address when your device loads them.</li>
@@ -65,7 +64,7 @@
 <p>The Game is not directed to children under 13, and we do not knowingly collect personal information from children under 13. If you believe a child has given us personal information, contact us and we will delete it.</p>
 
 <h2>Security</h2>
-<p>We protect data with industry-standard measures, including server-side PIN verification and rate limiting of PIN attempts. No system is perfectly secure, so please choose a PIN you do not use elsewhere.</p>
+<p>We protect data with industry-standard measures, including server-side verification of every sign-in and rate limiting of sign-in attempts. No system is perfectly secure. If your account still uses a PIN, choose one you do not use elsewhere.</p>
 
 <h2>Changes to this policy</h2>
 <p>We may update this policy from time to time. We will post the new version on this page and change the "Last updated" date above.</p>
