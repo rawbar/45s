@@ -273,3 +273,284 @@ exports.googleLink = onCall({ region: 'us-central1' }, async (req) => {
   await db.ref('users/' + uid).update(updates);
   return { ok: true, uid };
 });
+
+
+// ---------------------------------------------------------------------------
+// Sign in with Apple. iOS app: native ASAuthorization gives an identity token
+// (audience = the app bundle id). Web: Apple JS gives one (audience = the
+// Services ID). We verify the signature against Apple's public keys and map
+// the stable Apple subject (`sub`) to a game uid in server-only
+// /appleAuth/{sub} = { uid, email }.
+// The .web audience is reserved for a future Services ID (Apple on the website).
+//
+// Token revocation (App Store rule 5.1.1(v)): on every Apple sign-in the app
+// also sends the one-time authorization code. We exchange it for a refresh
+// token (stored server-only in /appleAuth/{sub}/refreshToken) and revoke it
+// when the account is deleted. The client secret is a short-lived ES256 JWT
+// signed with the Sign in with Apple key (.p8) held in Secret Manager.
+// ---------------------------------------------------------------------------
+const { createRemoteJWKSet, jwtVerify, SignJWT, importPKCS8 } = require('jose');
+const APPLE_AUDIENCES = ['com.mingya45s.app', 'com.mingya45s.app.web'];
+const APPLE_TEAM_ID = '92WKUSU45A';
+const APPLE_KEY_ID = '8UAC39AW2W';
+const APPLE_SIWA_KEY = defineSecret('APPLE_SIWA_KEY');
+const appleKeys = createRemoteJWKSet(new URL('https://appleid.apple.com/auth/keys'));
+const APPLE_OPTS = { region: 'us-central1', secrets: [APPLE_SIWA_KEY] };
+// Apple subjects look like 001185.0546...0121; RTDB keys can't contain '.',
+// so store them with ',' (never present in an Apple subject) instead.
+const appleKey = (sub) => String(sub).replace(/\./g, ',');
+
+async function verifyAppleToken(idToken) {
+  if (!idToken || typeof idToken !== 'string') {
+    throw new HttpsError('invalid-argument', 'idToken required');
+  }
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(idToken, appleKeys, {
+      issuer: 'https://appleid.apple.com',
+      audience: APPLE_AUDIENCES,
+    }));
+  } catch (e) {
+    throw new HttpsError('unauthenticated', 'Invalid Apple sign-in.');
+  }
+  if (!payload || !payload.sub) {
+    throw new HttpsError('unauthenticated', 'Invalid Apple sign-in.');
+  }
+  const verified = payload.email_verified === true || payload.email_verified === 'true';
+  const aud = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud;
+  return {
+    sub: payload.sub,
+    aud: String(aud || APPLE_AUDIENCES[0]),
+    email: verified ? String(payload.email || '').toLowerCase() : '',
+  };
+}
+
+async function appleClientSecret(clientId) {
+  const key = await importPKCS8(APPLE_SIWA_KEY.value(), 'ES256');
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({})
+    .setProtectedHeader({ alg: 'ES256', kid: APPLE_KEY_ID })
+    .setIssuer(APPLE_TEAM_ID)
+    .setIssuedAt(now)
+    .setExpirationTime(now + 300)
+    .setAudience('https://appleid.apple.com')
+    .setSubject(clientId)
+    .sign(key);
+}
+
+async function applePost(path, clientId, fields) {
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: await appleClientSecret(clientId),
+    ...fields,
+  });
+  const res = await fetch('https://appleid.apple.com' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error('Apple ' + path + ' ' + res.status + ' ' + text.slice(0, 200));
+  return text ? JSON.parse(text) : {};
+}
+
+// Exchange a one-time authorization code for a refresh token.
+async function appleExchangeCode(code, clientId) {
+  const r = await applePost('/auth/token', clientId, { grant_type: 'authorization_code', code });
+  return r.refresh_token || null;
+}
+
+async function appleRevoke(refreshToken, clientId) {
+  await applePost('/auth/revoke', clientId, { token: refreshToken, token_type_hint: 'refresh_token' });
+}
+
+// Best effort: never block a sign-in because the exchange failed (for example
+// an expired code); the account then just has no stored token to revoke.
+async function saveAppleRefresh(a, code) {
+  if (!code || typeof code !== 'string') return;
+  try {
+    const refreshToken = await appleExchangeCode(code, a.aud);
+    if (refreshToken) {
+      await admin.database().ref('appleAuth/' + appleKey(a.sub)).update({ refreshToken, clientId: a.aud });
+    }
+  } catch (e) {
+    console.warn('Apple code exchange failed:', e.message);
+  }
+}
+
+exports.appleLogin = onCall(APPLE_OPTS, async (req) => {
+  const a = await verifyAppleToken(req.data && req.data.idToken);
+  const rec = (await admin.database().ref('appleAuth/' + appleKey(a.sub)).get()).val();
+  if (rec && rec.uid) {
+    if (a.email) {
+      admin.database().ref('users/' + rec.uid + '/appleEmail').set(a.email).catch(() => {});
+    }
+    await saveAppleRefresh(a, req.data && req.data.code);
+    return { ok: true, uid: rec.uid, needsUsername: false };
+  }
+  return { ok: true, uid: null, needsUsername: true, email: a.email };
+});
+
+exports.appleCreateAccount = onCall(APPLE_OPTS, async (req) => {
+  const a = await verifyAppleToken(req.data && req.data.idToken);
+  const username = String((req.data && req.data.username) || '').trim();
+  const avatar = String((req.data && req.data.avatar) || '').slice(0, 16);
+  if (!username || username.length > 20 || /[.#$\[\]\/]/.test(username)) {
+    throw new HttpsError('invalid-argument', 'Invalid username.');
+  }
+  const u = username.toLowerCase();
+  const db = admin.database();
+
+  const existing = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
+  if (existing && existing.uid) {
+    return { ok: true, uid: existing.uid, username: null };
+  }
+  if ((await db.ref('auth/' + u).get()).exists()) {
+    throw new HttpsError('already-exists', 'That username is taken.');
+  }
+  const uid = 'user_' + crypto.randomBytes(8).toString('hex').slice(0, 12);
+  const claim = await db.ref('usernames/' + u).transaction((cur) => (cur === null ? uid : undefined));
+  if (!claim.committed) {
+    const owner = claim.snapshot.val();
+    const ownerExists = owner && (await db.ref('users/' + owner).get()).exists();
+    if (ownerExists) throw new HttpsError('already-exists', 'That username is taken.');
+    await db.ref('usernames/' + u).set(uid);
+  }
+
+  const now = Date.now();
+  await db.ref('users/' + uid).set({
+    username: u,
+    avatar,
+    email: a.email || null,
+    emailPromptShown: true,
+    createdAt: now,
+    lastLogin: now,
+    currentGame: null,
+    appleLinked: true,
+    appleEmail: a.email || null,
+    stats: {
+      gamesPlayed: 0, gamesPlayedVsAI: 0, gamesPlayedVsHumans: 0,
+      wins: 0, winsVsAI: 0, winsVsHumans: 0,
+      winPercentage: 0, currentStreak: 0, streakType: 'W',
+    },
+  });
+  await db.ref('appleAuth/' + appleKey(a.sub)).set({ uid, email: a.email || null });
+  await saveAppleRefresh(a, req.data && req.data.code);
+  await db.ref('loggingEnabled/' + u).set(true);
+  return { ok: true, uid, username: u };
+});
+
+// Existing PIN player links their Apple identity (must prove the PIN).
+exports.appleLink = onCall(APPLE_OPTS, async (req) => {
+  const a = await verifyAppleToken(req.data && req.data.idToken);
+  const username = req.data && req.data.username;
+  const pin = req.data && req.data.pin;
+  if (!username || pin === undefined || pin === null || pin === '') {
+    throw new HttpsError('invalid-argument', 'username and pin required');
+  }
+  const u = String(username).toLowerCase().trim();
+  const db = admin.database();
+  const { ref, rec, now } = await checkThrottle(u);
+  const stored = (await db.ref('auth/' + u + '/pinHash').get()).val();
+  if (!stored || hashPin(username, pin) !== stored) {
+    await recordFail(ref, rec, now);
+    throw new HttpsError('permission-denied', 'Invalid username or PIN.');
+  }
+  await ref.remove();
+  const uid = (await db.ref('auth/' + u + '/uid').get()).val();
+  if (!uid) throw new HttpsError('failed-precondition', 'Account has no uid.');
+  const taken = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
+  if (taken && taken.uid && taken.uid !== uid) {
+    throw new HttpsError('already-exists', 'That Apple account is already linked to another player.');
+  }
+  await db.ref('appleAuth/' + appleKey(a.sub)).set({ uid, email: a.email || null });
+  await saveAppleRefresh(a, req.data && req.data.code);
+  const updates = { appleLinked: true, appleEmail: a.email || null };
+  const hasEmail = (await db.ref('users/' + uid + '/email').get()).val();
+  if (!hasEmail && a.email) updates.email = a.email;
+  await db.ref('users/' + uid).update(updates);
+  return { ok: true, uid };
+});
+
+
+// ---------------------------------------------------------------------------
+// In-app account deletion (required by Google Play and the App Store).
+// The caller proves who they are with username+PIN, a Google ID token, or an
+// Apple identity token. We then erase every server record tied to the account.
+// ---------------------------------------------------------------------------
+async function removeIdentityLinks(db, node, uid) {
+  const snap = await db.ref(node).orderByChild('uid').equalTo(uid).get();
+  const jobs = [];
+  snap.forEach((c) => { jobs.push(db.ref(node + '/' + c.key).remove()); });
+  await Promise.all(jobs);
+}
+
+// Revoke every stored Apple refresh token for this uid, plus a fresh
+// authorization code if the player confirmed the deletion with Apple.
+// Best effort: a revoke failure is logged but never blocks the deletion.
+async function revokeAppleForUid(db, uid, fresh) {
+  const jobs = [];
+  const snap = await db.ref('appleAuth').orderByChild('uid').equalTo(uid).get();
+  snap.forEach((c) => {
+    const r = c.val() || {};
+    if (r.refreshToken) {
+      jobs.push(appleRevoke(r.refreshToken, r.clientId || APPLE_AUDIENCES[0])
+        .catch((e) => console.warn('Apple revoke (stored) failed:', e.message)));
+    }
+  });
+  if (fresh && fresh.code) {
+    jobs.push(appleExchangeCode(fresh.code, fresh.aud)
+      .then((t) => (t ? appleRevoke(t, fresh.aud) : null))
+      .catch((e) => console.warn('Apple revoke (fresh code) failed:', e.message)));
+  }
+  await Promise.all(jobs);
+}
+
+exports.deleteAccount = onCall(APPLE_OPTS, async (req) => {
+  const d = req.data || {};
+  const db = admin.database();
+  let uid = null;
+  let freshApple = null;
+
+  if (d.idToken) {
+    const g = await verifyGoogleToken(d.idToken);
+    const rec = (await db.ref('googleAuth/' + g.sub).get()).val();
+    uid = rec && rec.uid;
+  } else if (d.appleToken) {
+    const a = await verifyAppleToken(d.appleToken);
+    const rec = (await db.ref('appleAuth/' + appleKey(a.sub)).get()).val();
+    uid = rec && rec.uid;
+    if (typeof d.appleCode === 'string' && d.appleCode) freshApple = { code: d.appleCode, aud: a.aud };
+  } else if (d.username && d.pin !== undefined && d.pin !== null && d.pin !== '') {
+    const u0 = String(d.username).toLowerCase().trim();
+    const { ref, rec, now } = await checkThrottle(u0);
+    const stored = (await db.ref('auth/' + u0 + '/pinHash').get()).val();
+    if (!stored || hashPin(d.username, d.pin) !== stored) {
+      await recordFail(ref, rec, now);
+      throw new HttpsError('permission-denied', 'Invalid username or PIN.');
+    }
+    await ref.remove();
+    uid = (await db.ref('auth/' + u0 + '/uid').get()).val();
+  } else {
+    throw new HttpsError('invalid-argument', 'Credentials required.');
+  }
+  if (!uid) throw new HttpsError('not-found', 'Account not found.');
+
+  const user = (await db.ref('users/' + uid).get()).val() || {};
+  const u = String(user.username || '').toLowerCase();
+
+  await revokeAppleForUid(db, uid, freshApple);
+  await removeIdentityLinks(db, 'googleAuth', uid);
+  await removeIdentityLinks(db, 'appleAuth', uid);
+  if (u) {
+    const authUid = (await db.ref('auth/' + u + '/uid').get()).val();
+    if (authUid === uid) await db.ref('auth/' + u).remove();
+    const idx = (await db.ref('usernames/' + u).get()).val();
+    if (idx === uid) await db.ref('usernames/' + u).remove();
+    await db.ref('loggingEnabled/' + u).remove();
+    await db.ref('discardLog/' + u).remove();
+    await db.ref('authThrottle/' + u).remove();
+  }
+  await db.ref('users/' + uid).remove();
+  return { ok: true };
+});
