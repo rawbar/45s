@@ -478,11 +478,20 @@ exports.appleLink = onCall(APPLE_OPTS, async (req) => {
 // The caller proves who they are with username+PIN, a Google ID token, or an
 // Apple identity token. We then erase every server record tied to the account.
 // ---------------------------------------------------------------------------
+// Every identity record ({googleAuth|appleAuth}/{key}) that points at this uid.
+// Reads the whole node and filters here instead of orderByChild('uid'), because
+// the database rules have no ".indexOn": "uid" for these paths and the indexed
+// query is rejected. These nodes hold one small record per linked player.
+async function identityLinksFor(db, node, uid) {
+  const snap = await db.ref(node).get();
+  const out = [];
+  snap.forEach((c) => { const r = c.val() || {}; if (r.uid === uid) out.push({ key: c.key, rec: r }); });
+  return out;
+}
+
 async function removeIdentityLinks(db, node, uid) {
-  const snap = await db.ref(node).orderByChild('uid').equalTo(uid).get();
-  const jobs = [];
-  snap.forEach((c) => { jobs.push(db.ref(node + '/' + c.key).remove()); });
-  await Promise.all(jobs);
+  const links = await identityLinksFor(db, node, uid);
+  await Promise.all(links.map((l) => db.ref(node + '/' + l.key).remove()));
 }
 
 // Revoke every stored Apple refresh token for this uid, plus a fresh
@@ -490,9 +499,8 @@ async function removeIdentityLinks(db, node, uid) {
 // Best effort: a revoke failure is logged but never blocks the deletion.
 async function revokeAppleForUid(db, uid, fresh) {
   const jobs = [];
-  const snap = await db.ref('appleAuth').orderByChild('uid').equalTo(uid).get();
-  snap.forEach((c) => {
-    const r = c.val() || {};
+  const links = await identityLinksFor(db, 'appleAuth', uid);
+  links.forEach(({ rec: r }) => {
     if (r.refreshToken) {
       jobs.push(appleRevoke(r.refreshToken, r.clientId || APPLE_AUDIENCES[0])
         .catch((e) => console.warn('Apple revoke (stored) failed:', e.message)));

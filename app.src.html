@@ -3481,7 +3481,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.167';
+const VERSION = '2.31.168';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -3577,6 +3577,7 @@ function AccountSection({ accent, text, border }) {
   const uname = localStorage.getItem('45s_username') || localStorage.getItem('playerName');
   const [linked, setLinked] = useState(null);
   const [linkedEmail, setLinkedEmail] = useState('');
+  const [appleLinked, setAppleLinked] = useState(false);
   const [linkToken, setLinkToken] = useState(null);
   const [linkPin, setLinkPin] = useState('');
   const [linkMsg, setLinkMsg] = useState('');
@@ -3584,7 +3585,7 @@ function AccountSection({ accent, text, border }) {
   useEffect(() => {
     if (!uid) return;
     database.ref('users/' + uid).once('value')
-      .then(s => { const u = s.val() || {}; setLinked(!!u.googleLinked); setLinkedEmail(u.googleEmail || ''); })
+      .then(s => { const u = s.val() || {}; setLinked(!!u.googleLinked); setLinkedEmail(u.googleEmail || ''); setAppleLinked(!!u.appleLinked); })
       .catch(() => setLinked(false));
   }, [uid]);
   const doLink = async () => {
@@ -3608,6 +3609,9 @@ function AccountSection({ accent, text, border }) {
   const [delPin, setDelPin] = useState('');
   const [delMsg, setDelMsg] = useState('');
   const [delBusy, setDelBusy] = useState(false);
+  // v2.31.168: in the iPhone app an Apple-linked account confirms with Apple only.
+  // Apple-created accounts have no PIN, so the PIN box only confused them.
+  const delAppleOnly = isIosApp() && appleLinked;
   const runDelete = async (creds) => {
     setDelBusy(true); setDelMsg('');
     try {
@@ -3656,14 +3660,14 @@ function AccountSection({ accent, text, border }) {
       )}
       {uid && delOpen && (
         <div style={{ marginTop: '12px', padding: '10px', borderRadius: '6px', border: '1px solid #c0392b' }}>
-          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>This permanently deletes your account, stats, badges and username. It cannot be undone. Confirm with your PIN{linked === true ? ' or with Google' : ''}{isIosApp() ? ' or with Apple' : ''}.</div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>This permanently deletes your account, stats, badges and username. It cannot be undone. {delAppleOnly ? 'Confirm with Apple.' : <>Confirm with your PIN{linked === true ? ' or with Google' : ''}{isIosApp() ? ' or with Apple' : ''}.</>}</div>
+          {!delAppleOnly && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <input type="password" inputMode="numeric" maxLength={4} value={delPin} placeholder="Your PIN"
               onChange={(e) => { if (/^\d{0,4}$/.test(e.target.value)) setDelPin(e.target.value); }}
               style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid ' + border, background: 'rgba(0,0,0,0.25)', color: text, fontSize: '16px' }} />
             <button onClick={() => runDelete({ username: uname, pin: delPin })} disabled={delBusy || delPin.length !== 4}
               style={{ padding: '8px 14px', borderRadius: '6px', border: 'none', background: '#c0392b', color: '#fff', fontWeight: 'bold', cursor: 'pointer', opacity: (delBusy || delPin.length !== 4) ? 0.5 : 1 }}>Delete</button>
-          </div>
+          </div>}
           {linked === true && !isIosApp() && (
             <div style={{ marginTop: '10px' }}><GoogleSignInButton onToken={(t) => runDelete({ idToken: t })} onError={setDelMsg} /></div>
           )}
@@ -7968,6 +7972,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.168', date: 'Dec 2026', changes: ['iPhone app: Delete my account no longer asks for a PIN when your account uses Sign in with Apple.'] },
     { version: '2.31.167', date: 'Dec 2026', changes: ['Voice chat has been disabled.'] },
     { version: '2.31.166', date: 'Dec 2026', changes: ['Delete my account: Preferences now has a Delete my account option that permanently removes your account, stats and username.', 'iPhone app: sign in with Apple. Existing name and PIN players link their Apple ID the first time they sign in on iPhone.'] },
     { version: '2.31.165', date: 'Dec 2026', changes: ['Partner games: when the opposing dealer is at 115 (needs only 5) and the AI holds just the 5 of trump with fewer than 3 trump while its team is more than 25 points from winning, it now passes and bags the dealer instead of opening 15. Staying alive there needs a full 30, which that hand rarely makes. Other scores are unchanged.'] },
