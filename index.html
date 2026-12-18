@@ -5,6 +5,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!-- landing gate start -->
+  <!-- The iOS and Android apps load this site root and get the game; every other visitor is sent to landing.html.
+       App markers: window.Android45s (Android app v6+), webkit.messageHandlers.Apple45s or a UA containing 45s-ios (iOS app).
+       Fails open: if this check throws, the game loads. -->
+  <script>(function(){try{var ua=navigator.userAgent||"";var inApp=!!window.Android45s||!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.Apple45s)||ua.indexOf("45s-ios")!==-1;if(!inApp){location.replace("landing.html");}}catch(e){}})();</script>
+  <noscript><meta http-equiv="refresh" content="0;url=landing.html"></noscript>
+  <!-- landing gate end -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>45s Card Game - Multiplayer</title>
   <link rel="manifest" href="manifest.json">
@@ -3478,7 +3485,7 @@
 </head>
 <body>
   <div id="root"></div>
-  <script defer src="app.js?v=9ad54cf2"></script>
+  <script defer src="app.js?v=14882cc0"></script>
 <script>(function(){
   var el=null;
   function show(){

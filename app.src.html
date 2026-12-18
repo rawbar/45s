@@ -5,6 +5,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!-- landing gate start -->
+  <!-- The iOS and Android apps load this site root and get the game; every other visitor is sent to landing.html.
+       App markers: window.Android45s (Android app v6+), webkit.messageHandlers.Apple45s or a UA containing 45s-ios (iOS app).
+       Fails open: if this check throws, the game loads. -->
+  <script>(function(){try{var ua=navigator.userAgent||"";var inApp=!!window.Android45s||!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.Apple45s)||ua.indexOf("45s-ios")!==-1;if(!inApp){location.replace("landing.html");}}catch(e){}})();</script>
+  <noscript><meta http-equiv="refresh" content="0;url=landing.html"></noscript>
+  <!-- landing gate end -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>45s Card Game - Multiplayer</title>
   <link rel="manifest" href="manifest.json">
@@ -3615,6 +3622,8 @@ function AccountSection({ accent, text, border }) {
   // v2.31.168: in the iPhone app an Apple-linked account confirms with Apple only.
   // Apple-created accounts have no PIN, so the PIN box only confused them.
   const delAppleOnly = isIosApp() && appleLinked;
+  // v2.31.170: same for Google in the Android app (every Android account is Google-linked, many have no PIN).
+  const delGoogleOnly = isAndroidApp() && linked === true;
   const runDelete = async (creds) => {
     setDelBusy(true); setDelMsg('');
     try {
@@ -3663,8 +3672,8 @@ function AccountSection({ accent, text, border }) {
       )}
       {uid && delOpen && (
         <div style={{ marginTop: '12px', padding: '10px', borderRadius: '6px', border: '1px solid #c0392b' }}>
-          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>This permanently deletes your account, stats, badges and username. It cannot be undone. {delAppleOnly ? <><br /><br /><b>To confirm it's you, tap the button below. Apple will ask you to sign in one more time, then your account is deleted.</b></> : <>Confirm with your PIN{linked === true ? ' or with Google' : ''}{isIosApp() ? ' or with Apple' : ''}.</>}</div>
-          {!delAppleOnly && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ fontSize: '12px', color: text, marginBottom: '8px' }}>This permanently deletes your account, stats, badges and username. It cannot be undone. {delAppleOnly ? <><br /><br /><b>To confirm it's you, tap the button below. Apple will ask you to sign in one more time, then your account is deleted.</b></> : delGoogleOnly ? <><br /><br /><b>To confirm it's you, tap the button below. Google will ask you to choose your account, then your account is deleted.</b></> : <>Confirm with your PIN{linked === true ? ' or with Google' : ''}{isIosApp() ? ' or with Apple' : ''}.</>}</div>
+          {!delAppleOnly && !delGoogleOnly && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <input type="password" inputMode="numeric" maxLength={4} value={delPin} placeholder="Your PIN"
               onChange={(e) => { if (/^\d{0,4}$/.test(e.target.value)) setDelPin(e.target.value); }}
               style={{ flex: 1, padding: '8px', borderRadius: '6px', border: '1px solid ' + border, background: 'rgba(0,0,0,0.25)', color: text, fontSize: '16px' }} />
@@ -7975,7 +7984,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
-    { version: '2.31.170', date: 'Dec 2026', changes: ['New accounts are created with Sign in with Google (Android) or Sign in with Apple (iPhone). Players with an older username and PIN sign in with it once and link their Google or Apple account to keep playing.'] },
+    { version: '2.31.170', date: 'Dec 2026', changes: ['New accounts are created with Sign in with Google (Android) or Sign in with Apple (iPhone). Players with an older username and PIN sign in with it once and link their Google or Apple account to keep playing.', 'Android app: Delete my account confirms with Google, with no PIN box.'] },
     { version: '2.31.169', date: 'Dec 2026', changes: ['iPhone app: Delete my account explains that Apple will ask you to sign in once more to confirm.'] },
     { version: '2.31.168', date: 'Dec 2026', changes: ['iPhone app: Delete my account no longer asks for a PIN when your account uses Sign in with Apple.'] },
     { version: '2.31.167', date: 'Dec 2026', changes: ['Voice chat has been disabled.'] },
