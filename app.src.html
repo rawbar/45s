@@ -9158,7 +9158,7 @@ function LoginTitle({ subtitle }) {
         <img src="icons/logo-144.png" alt="" width="48" height="48" style={{ width: '1.08em', height: '1.08em', flex: 'none', display: 'block', borderRadius: '22%', boxShadow: '0 0 0 1px rgba(201,162,74,0.45)' }} />
         <span style={{ background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', marginRight: '-0.18em' }}>45s</span>
       </div>
-      {subtitle && <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', paddingLeft: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '6px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>}
+      {subtitle && <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', paddingLeft: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '6px', textTransform: 'uppercase', textAlign: 'center' }}>Merrimack Valley Style</div>}
     </div>
   );
 }
@@ -9589,7 +9589,7 @@ function LoginScreen({ onLogin }) {
                     ? <AppleSignInButton onToken={handleAppleToken} onError={setError} />
                     : <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />}
                   {!showPinForm && (
-                    <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>{ios ? 'Sign in to an existing name + PIN account' : 'Sign in with my old username and PIN'}</div>
+                    <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Sign in to an existing name + PIN account</div>
                   )}
                 </div>
               )}
