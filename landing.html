@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>45s Card Game: Forty-Fives for iPhone and Android</title>
-<meta name="description" content="45s is the Irish card game Forty-Fives. Play against the computer or online with friends, in partners or cutthroat. Get it on the App Store and Google Play.">
+<title>Merrimack Valley 45s: 45s Expert Challenge for iPhone and Android</title>
+<meta name="description" content="Merrimack Valley 45s for iPhone and Android, with a computer opponent tuned for over a year to play like an expert. Play solo or online with friends, partners or cutthroat.">
 <meta name="theme-color" content="#093a1a">
-<meta property="og:title" content="45s Card Game">
-<meta property="og:description" content="The Irish card game Forty-Fives. Play against the computer or online with friends.">
+<meta property="og:title" content="Merrimack Valley 45s: 45s Expert Challenge">
+<meta property="og:description" content="A computer opponent tuned for over a year to play like an expert. Play solo or online with friends.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.mingya45s.com/">
 <meta property="og:image" content="https://www.mingya45s.com/landing/icon-256.png">
@@ -58,6 +58,7 @@
     box-shadow: 0 4px 16px rgba(0,0,0,.4);
     transition: transform .12s ease, box-shadow .12s ease;
   }
+  .store[hidden] { display: none; }
   .store:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.5); }
   .store:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .store svg { width: 28px; height: 28px; flex: none; }
@@ -77,6 +78,11 @@
   .features span { color: var(--muted); font-size: 15px; }
 
   .about { max-width: 640px; margin: 0 auto; text-align: center; color: var(--muted); }
+
+  .ai { max-width: 720px; margin: 8px auto 0; padding: 28px 28px 20px; text-align: center; background: rgba(0,0,0,.26); border: 1px solid var(--gold-deep); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(224,192,112,.12); }
+  .ai .kicker { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+  .ai h2 { margin: 8px 0 14px; font-size: clamp(22px, 4.6vw, 30px); line-height: 1.2; color: var(--text); }
+  .ai p { color: var(--muted); margin: 0 0 14px; }
 
   footer { margin-top: 56px; padding: 26px 0 40px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 14px; }
   footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; margin-bottom: 12px; }
@@ -101,8 +107,8 @@
   <section class="hero">
     <div class="wrap">
       <img class="icon" src="landing/icon-256.png" alt="45s app icon" width="132" height="132">
-      <h1>The Irish card game <span>Forty-Fives</span></h1>
-      <p class="lede">Play against the computer, or online with friends. Partners or cutthroat, with a leaderboard and badges to chase.</p>
+      <h1>Merrimack Valley <span>45s</span></h1>
+      <p class="lede">The Merrimack Valley way to play Forty-Fives, with a computer opponent built to play like an expert. Solo, or online with friends.</p>
 
       <div class="stores">
         <!-- TODO before going live: put the real App Store URL in href and remove the hidden attribute. -->
@@ -116,6 +122,15 @@
         </a>
       </div>
       <p class="note">45s is played in the app. It isn't available in a web browser.</p>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="ai-title">
+    <div class="ai">
+      <p class="kicker">What sets this game apart</p>
+      <h2 id="ai-title">A computer opponent that plays like an expert</h2>
+      <p>We have spent more than a year testing and tuning the computer players in 45s Expert Challenge, with one goal: to play as close to human expert level as possible. They bid, choose trump, discard and play every card the way a seasoned player at the table would.</p>
+      <p>Every change was tested against the previous version across tens of thousands of simulated hands, and kept only if it played measurably better. The result is an opponent worth beating, and a good practice partner before you sit down at a real table.</p>
     </div>
   </section>
 
@@ -133,13 +148,13 @@
       <li><b>Partners or cutthroat</b><span>Team up in four-player partners, or play every hand for yourself.</span></li>
       <li><b>Solo or online</b><span>Practice against the computer, or start a game and share the code with friends.</span></li>
       <li><b>Leaderboard and badges</b><span>Track your wins, climb the rankings and collect badges as you play.</span></li>
-      <li><b>Built-in rules</b><span>New to Forty-Fives? The rules are one tap away in the app.</span></li>
+      <li><b>Your house rules</b><span>Set the house rules your table plays by. The rules are one tap away in the app.</span></li>
     </ul>
   </section>
 
   <section class="wrap">
-    <h2>About</h2>
-    <p class="about">Forty-Fives is a classic trick-taking card game from Ireland and Atlantic Canada. 45s brings it to your phone, so a game is never far away.</p>
+    <h2>The Merrimack Valley game</h2>
+    <p class="about">Forty-Fives began as an Irish card game. The version played in the Merrimack Valley is derived from the Irish game but is not the same game, and 45s Expert Challenge is built around the Merrimack Valley way of playing it.</p>
   </section>
 </main>
 
