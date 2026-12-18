@@ -9154,6 +9154,20 @@ function ShowHandsModal({ isOpen, onClose, hands, dealer, bidWinner, highBid, tr
 // LOBBY COMPONENTS
 // ============================================================================
 
+// v2.31.170: login title = app logo + 45s, centered as one group over the subtitle and the rule.
+// Trailing letter-spacing is cancelled (negative margin / left padding) so the group is optically centered.
+function LoginTitle({ subtitle }) {
+  return (
+    <div className="irish-login-title-rule">
+      <div className="lg-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.28em', fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))' }}>
+        <img src="icons/logo-144.png" alt="" width="48" height="48" style={{ width: '1.08em', height: '1.08em', flex: 'none', display: 'block', borderRadius: '22%', boxShadow: '0 0 0 1px rgba(201,162,74,0.45)' }} />
+        <span style={{ background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', marginRight: '-0.18em' }}>45s</span>
+      </div>
+      {subtitle && <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', paddingLeft: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '6px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>}
+    </div>
+  );
+}
+
 function LoginScreen({ onLogin }) {
   // v2.31.164: in the iOS app, new players sign up with Apple only. The PIN form
   // is sign-in only, behind an "Existing account" link, and a PIN account must
@@ -9540,9 +9554,7 @@ function LoginScreen({ onLogin }) {
         <div className="irish-login-felt" style={{ padding: '22px 20px 18px', position: 'relative' }}>
           {applePinGate ? (
             <div>
-              <div className="irish-login-title-rule">
-                <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
-              </div>
+              <LoginTitle subtitle={false} />
               <div style={{ fontFamily: "'Cinzel', serif", fontSize: '15px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '8px' }}>Link your Apple ID</div>
               <div style={{ fontSize: '13px', color: 'rgba(232,228,217,0.85)', textAlign: 'center', lineHeight: 1.45, marginBottom: '14px' }}>
                 To play on iPhone, link an Apple ID to <b style={{ color: '#f6d778' }}>{applePinGate.username}</b>. Your stats stay with your account, and from now on you can sign in with Apple.
@@ -9555,9 +9567,7 @@ function LoginScreen({ onLogin }) {
             </div>
           ) : googlePinGate ? (
             <div>
-              <div className="irish-login-title-rule">
-                <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
-              </div>
+              <LoginTitle subtitle={false} />
               <div style={{ fontFamily: "'Cinzel', serif", fontSize: '15px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '8px' }}>Link your Google account</div>
               <div style={{ fontSize: '13px', color: 'rgba(232,228,217,0.85)', textAlign: 'center', lineHeight: 1.45, marginBottom: '14px' }}>
                 To keep playing, link a Google account to <b style={{ color: '#f6d778' }}>{googlePinGate.username}</b>. Your stats stay with your account, and from now on you sign in with Google.
@@ -9571,10 +9581,7 @@ function LoginScreen({ onLogin }) {
           ) : (
           <div className={hasRight ? 'lg-cols' : ''}>
             <div className="lg-left">
-              <div className="irish-login-title-rule">
-                <div className="lg-title" style={{ fontFamily: "'Cinzel', serif", fontWeight: 900, fontSize: '44px', letterSpacing: '8px', lineHeight: 1, background: 'linear-gradient(180deg, #f6d778 0%, #c9a24a 45%, #8a6421 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.8))', textAlign: 'center' }}>45s</div>
-                <div className="lg-sub" style={{ fontFamily: "'Cinzel', serif", fontSize: '10px', letterSpacing: '4px', color: 'rgba(201,162,74,0.65)', marginTop: '4px', textTransform: 'uppercase', textAlign: 'center' }}>Irish Card Room</div>
-              </div>
+              <LoginTitle subtitle={true} />
 
               {googlePending ? (
                 <div className="lg-field" style={{ marginBottom: '4px' }}>
