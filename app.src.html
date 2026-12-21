@@ -3496,7 +3496,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.170';
+const VERSION = '2.31.171';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -5413,6 +5413,16 @@ function chooseTrumpSuit(hand) {
 const AUTO15_PASS_PROB = 0.5;
 const DESP25_PASS_PROB = 0.5;
 
+// v2.31.171: bid tables for RULE 3.6 (opposing dealer at 105 / 110 / 115, our own 15 does not win).
+// A hand is listed when it makes the score our side needs to keep them below 120 (30 when they are at 115,
+// 25 at 110, 20 at 105) at least 75% of the time. Key = 5, J, A-hearts, ace of trump, K of trump, Q of trump
+// ('-' = not held) followed by the trump count (the A-hearts counts as trump). Measured on every starting hand
+// whose trump suit holds the 5 or the J (748 hand classes, 8,000 simulated deals per class and score, our side at 65);
+// offsuit cards move the make rate by about 1 point, so only the trump holding is used.
+const BID_BAR_115 = new Set(['5J--K-5','5J--KQ5','5J-T--5','5J-T-Q5','5J-TK-5','5J-TKQ5','5JA---5','5JA--Q5','5JA-K-5','5JA-KQ5','5JAT--5','5JAT-Q5','5JATK-5','5JA---4','5JA--Q4','5JA-K-4','5JAT--4']);
+const BID_BAR_110 = new Set(['5----Q5','5---K-5','5---KQ5','5--T--5','5--T-Q5','5--TK-5','5--TKQ5','5-A---5','5-A--Q5','5-A-K-5','5-A-KQ5','5-AT--5','5-AT-Q5','5-ATK-5','5-ATKQ5','5J----5','5J---Q5','5J--K-5','5J--KQ5','5J-T--5','5J-T-Q5','5J-TK-5','5J-TKQ5','5JA---5','5JA--Q5','5JA-K-5','5JA-KQ5','5JAT--5','5JAT-Q5','5JATK-5','5---KQ4','5--T-Q4','5--TK-4','5--TKQ4','5-A---4','5-A--Q4','5-A-K-4','5-A-KQ4','5-AT--4','5-AT-Q4','5-ATK-4','5J----4','5J---Q4','5J--K-4','5J--KQ4','5J-T--4','5J-T-Q4','5J-TK-4','5JA---4','5JA--Q4','5JA-K-4','5JAT--4','5-A-K-3','5-AT--3','5J----3','5J---Q3','5J--K-3','5J-T--3','5JA---3']);
+const BID_BAR_105 = new Set(['-J----5','-J---Q5','-J--K-5','-J--KQ5','-J-T--5','-J-T-Q5','-J-TK-5','-J-TKQ5','-JA---5','-JA--Q5','-JA-K-5','-JA-KQ5','-JAT--5','-JAT-Q5','-JATK-5','-JATKQ5','5-----5','5----Q5','5---K-5','5---KQ5','5--T--5','5--T-Q5','5--TK-5','5--TKQ5','5-A---5','5-A--Q5','5-A-K-5','5-A-KQ5','5-AT--5','5-AT-Q5','5-ATK-5','5-ATKQ5','5J----5','5J---Q5','5J--K-5','5J--KQ5','5J-T--5','5J-T-Q5','5J-TK-5','5J-TKQ5','5JA---5','5JA--Q5','5JA-K-5','5JA-KQ5','5JAT--5','5JAT-Q5','5JATK-5','-J---Q4','-J--K-4','-J--KQ4','-J-T--4','-J-T-Q4','-J-TK-4','-J-TKQ4','-JA---4','-JA--Q4','-JA-K-4','-JA-KQ4','-JAT--4','-JAT-Q4','-JATK-4','5-----4','5----Q4','5---K-4','5---KQ4','5--T--4','5--T-Q4','5--TK-4','5--TKQ4','5-A---4','5-A--Q4','5-A-K-4','5-A-KQ4','5-AT--4','5-AT-Q4','5-ATK-4','5J----4','5J---Q4','5J--K-4','5J--KQ4','5J-T--4','5J-T-Q4','5J-TK-4','5JA---4','5JA--Q4','5JA-K-4','5JAT--4','-J--KQ3','-J-T--3','-J-T-Q3','-J-TK-3','-JA---3','-JA--Q3','-JA-K-3','-JAT--3','5-----3','5----Q3','5---K-3','5---KQ3','5--T--3','5--T-Q3','5--TK-3','5-A---3','5-A--Q3','5-A-K-3','5-AT--3','5J----3','5J---Q3','5J--K-3','5J-T--3','5JA---3','5----Q2','5---K-2','5--T--2','5-A---2','5J----2']);
+
 function decideBid(hand, currentHighBid, playerIndex, dealer, teamScores, oppScores, partnerBid, _noSpoiler = false, partnerIsHuman = false, cutthroat = false, bidderScore = null, dealerScore = -1) {
   // v2.31.78: bidderScore = score of the player who CURRENTLY holds the bid.
   // In partner mode this equals oppScores (the bidder is on the opposing team).
@@ -5560,8 +5570,34 @@ function decideBid(hand, currentHighBid, playerIndex, dealer, teamScores, oppSco
       return { bid: 15, suit };
     }
 
+    // RULE 3.55 (v2.31.171, partner mode): opponent dealer at 105 / 110 / 115, our own 15 does not win, and even
+    // the score we need to keep them below 120 (30 / 25 / 20) would not win us the game (weNeed > needBid).
+    // Pass and bag the dealer unless the hand makes that score at least 75% of the time (BID_BAR_* tables above);
+    // then bid the NEEDED amount, not 15. Players were upset when the AI opened 15 on ordinary hands here and
+    // failed. Rig (granular study, 8,000 deals per hand class, US 65): bagging stops them only about 24% of the
+    // time, so on paper bidding weaker hands is better: against always bagging, 2.31.165 stopped them more often
+    // by +0.8 / +6.6 / +12.3 points of all deals at 115 / 110 / 105, this rule by +0.03 / +0.8 / +6.1. The user
+    // chose the 75% trust bar anyway (players expect a pass unless the hand is a likely make).
+    // At weNeed <= needBid (US 90+ vs 115, 95+ vs 110, 100+ vs 105) making the bid wins us the game, so the older
+    // RULE 3.6 below still decides.
+    if (!cutthroat && oppHasDealer && currentHighBid === 0 && theyNeed > 0 && theyNeed <= 15) {
+      const needBid = theyNeed <= 5 ? 30 : (theyNeed <= 10 ? 25 : 20);
+      if (weNeed > needBid) {
+        const bidKey = (has5 ? '5' : '-') + (hasJ ? 'J' : '-') + (hasAH ? 'A' : '-') + (hasAT ? 'T' : '-') +
+                       (hasKT ? 'K' : '-') + (hasCard(hand, 'Q', suit) ? 'Q' : '-') + trumpCount;
+        const bidTable = theyNeed <= 5 ? BID_BAR_115 : (theyNeed <= 10 ? BID_BAR_110 : BID_BAR_105);
+        if (bidTable.has(bidKey)) {
+          console.log(`🚨 They need ${theyNeed} - hand ${bidKey} makes ${needBid} 75%+, bidding ${needBid} instead of bagging the dealer`);
+          return { bid: needBid, suit };
+        }
+        console.log(`🚨 They need ${theyNeed} - hand ${bidKey} is under the 75% bar for ${needBid}, passing to BAG THE DEALER`);
+        return { bid: 0, suit: null };
+      }
+    }
+
     // RULE 3.6 (v2.31.158, partner mode): opponent dealer is within 15 of 120 but
-    // our own 15 does not win outright. A made 15 scores 20+ about 59% of the
+    // our own 15 does not win outright. (v2.31.171: only reached when the needed score
+    // would win us the game, see RULE 3.55 above.) A made 15 scores 20+ about 59% of the
     // time, which would take us to 120; with a hand that can make 20, open 15
     // instead of passing to bag the dealer (the dealer then has to overbid and make
     // 20+, or defend against a bid that often wins us the game). Weak hands still
@@ -7992,6 +8028,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.171', date: 'Dec 2026', changes: ['Smarter bidding when the other team is close to winning: with the opposing dealer at 105, 110 or 115, your computer partner now passes (forcing the dealer to bid 15) unless the hand has a strong chance of making the bid needed to keep them below 120, and then it bids that amount.'] },
     { version: '2.31.170', date: 'Dec 2026', changes: ['New accounts are created with Sign in with Google (Android) or Sign in with Apple (iPhone). Players with an older username and PIN sign in with it once and link their Google or Apple account to keep playing.', 'Android app: Delete my account confirms with Google, with no PIN box.'] },
     { version: '2.31.169', date: 'Dec 2026', changes: ['iPhone app: Delete my account explains that Apple will ask you to sign in once more to confirm.'] },
     { version: '2.31.168', date: 'Dec 2026', changes: ['iPhone app: Delete my account no longer asks for a PIN when your account uses Sign in with Apple.'] },
