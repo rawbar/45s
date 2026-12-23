@@ -3496,7 +3496,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.171';
+const VERSION = '2.31.172';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -7262,14 +7262,15 @@ if (trick.length > 0) {
           const r2 = getTrumpRank(card, trumpSuit);
           return r2 > r1 ? card : best;
         });
-        // Never burn the 5 of trump (rank 102, unbeatable) to respond to
-        // a signal when partner already leads the trick: the 5 is a
-        // guaranteed FUTURE trick, so spending it to over-secure a trick
-        // partner already holds is strictly dominated. (user-reported T3)
-        if (getTrumpRank(highTrump, trumpSuit) >= 102) {
-          console.log(`🧠 PARTNER WIN: P${player + 1} saving the 5 of trump (boss) instead of dumping on partner's trick`);
-          return playLowest();
-        }
+        // v2.31.172 (user-reported, game 92R31E): 3rd man high. Partner led a low
+        // trump and it is winning, an opponent still plays after me and may hold
+        // trump: answer with my highest trump, INCLUDING the 5. The old v2.31.39
+        // guard ("never burn the 5 on a trick partner already holds") played a
+        // throw-away card instead, so a bidder holding 5+J let an opponent take
+        // partner's trick with the A of hearts. The 5 and J are adjacent in
+        // strength (whichever is played, the other becomes the boss), so there
+        // is nothing to save by holding the 5 back. The overtake guard and the
+        // winner check below still apply.
         // pso:guard (v2.31.51): only overtake a partner already winning
         // with trump if our high trump can SECURE it. We only reach here
         // when opponents are NOT all trump-void, so if any unseen trump
@@ -8028,6 +8029,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.172', date: 'Dec 2026', changes: ['Computer players now play third man high on your low trump lead even when their best trump is the 5. Before, if you led a low trump to draw out the opponents and your partner (the bidder) held the 5, the bidder kept the 5 back and threw a spare card, so an opponent could take the trick. Now the bidder plays its top trump, the 5 included, and wins it.'] },
     { version: '2.31.171', date: 'Dec 2026', changes: ['Smarter bidding when the other team is close to winning: with the opposing dealer at 105, 110 or 115, your computer partner now passes (forcing the dealer to bid 15) unless the hand has a strong chance of making the bid needed to keep them below 120, and then it bids that amount.'] },
     { version: '2.31.170', date: 'Dec 2026', changes: ['New accounts are created with Sign in with Google (Android) or Sign in with Apple (iPhone). Players with an older username and PIN sign in with it once and link their Google or Apple account to keep playing.', 'Android app: Delete my account confirms with Google, with no PIN box.'] },
     { version: '2.31.169', date: 'Dec 2026', changes: ['iPhone app: Delete my account explains that Apple will ask you to sign in once more to confirm.'] },
