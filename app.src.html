@@ -3496,7 +3496,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.172';
+const VERSION = '2.31.173';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -8029,6 +8029,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.173', date: 'Dec 2026', changes: ['Computer players no longer decide that an opponent has no trump just because that opponent threw a spare card as the second player in a trick. Playing low second is normal even with trump in hand, so the computer now keeps in mind that the opponent may still hold trump. For example, your computer partner holding the 5 and J now plays them as third man when you lead a low trump.'] },
     { version: '2.31.172', date: 'Dec 2026', changes: ['Computer players now play third man high on your low trump lead even when their best trump is the 5. Before, if you led a low trump to draw out the opponents and your partner (the bidder) held the 5, the bidder kept the 5 back and threw a spare card, so an opponent could take the trick. Now the bidder plays its top trump, the 5 included, and wins it.'] },
     { version: '2.31.171', date: 'Dec 2026', changes: ['Smarter bidding when the other team is close to winning: with the opposing dealer at 105, 110 or 115, your computer partner now passes (forcing the dealer to bid 15) unless the hand has a strong chance of making the bid needed to keep them below 120, and then it bids that amount.'] },
     { version: '2.31.170', date: 'Dec 2026', changes: ['New accounts are created with Sign in with Google (Android) or Sign in with Apple (iPhone). Players with an older username and PIN sign in with it once and link their Google or Apple account to keep playing.', 'Android app: Delete my account confirms with Google, with no PIN box.'] },
@@ -17209,11 +17210,18 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
             // Played trump on offsuit lead - can't determine if void in led suit
             // (playing trump is always legal when you can follow suit)
           } else if (!followedSuit) {
-            // Played a DIFFERENT offsuit - void in led suit AND trump
+            // Played a DIFFERENT offsuit - void in the led suit.
             newKnownVoids[tc.player][ledSuit] = true;
-            newKnownVoids[tc.player].trump = true;
-            newKnownOutOfTrump[tc.player] = true;
-            console.log(`\uD83E\uDDE0 INTEL: P${tc.player + 1} is void in ${ledSuit} AND trump (played different offsuit)`);
+            // v2.31.173 (user-reported, game O18GT2): the player right after the leader is 2nd man low. It discards while
+            // still holding trump about half the time (rig audit, 30,000 deals: 50%; 3rd seat 8-15%, last seat 34-36%), so a
+            // 2nd-seat discard says nothing about trump. Do not mark it trump-void (partner mode; cutthroat unchanged).
+            if (!gameOptions?.cutthroat && ((tc.player - trickLeader + 4) % 4) === 1) {
+              console.log(`INTEL: P${tc.player + 1} is void in ${ledSuit} (2nd man discard - trump unknown)`);
+            } else {
+              newKnownVoids[tc.player].trump = true;
+              newKnownOutOfTrump[tc.player] = true;
+              console.log(`\uD83E\uDDE0 INTEL: P${tc.player + 1} is void in ${ledSuit} AND trump (played different offsuit)`);
+            }
           }
         });
       }
@@ -17982,11 +17990,18 @@ function MultiplayerGameTable({ gameId, userId, playerName, mySeat, mySeatIndex,
             if (playedIsTrump) {
               // Played trump on offsuit lead - can't determine if void in led suit
             } else if (!followedSuit) {
-              // Played a DIFFERENT offsuit - void in led suit AND trump
+              // Played a DIFFERENT offsuit - void in the led suit.
               newKnownVoids[tc.player][ledSuit] = true;
-              newKnownVoids[tc.player].trump = true;
-              newKnownOutOfTrump[tc.player] = true;
-              console.log(`\uD83E\uDDE0 INTEL: P${tc.player + 1} is void in ${ledSuit} AND trump (played different offsuit)`);
+              // v2.31.173 (user-reported, game O18GT2): the player right after the leader is 2nd man low. It discards while
+              // still holding trump about half the time (rig audit, 30,000 deals: 50%; 3rd seat 8-15%, last seat 34-36%), so a
+              // 2nd-seat discard says nothing about trump. Do not mark it trump-void (partner mode; cutthroat unchanged).
+              if (!gameOptions?.cutthroat && ((tc.player - trickLeader + 4) % 4) === 1) {
+                console.log(`INTEL: P${tc.player + 1} is void in ${ledSuit} (2nd man discard - trump unknown)`);
+              } else {
+                newKnownVoids[tc.player].trump = true;
+                newKnownOutOfTrump[tc.player] = true;
+                console.log(`\uD83E\uDDE0 INTEL: P${tc.player + 1} is void in ${ledSuit} AND trump (played different offsuit)`);
+              }
             }
           });
         }
