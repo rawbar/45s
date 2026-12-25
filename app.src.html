@@ -3496,7 +3496,7 @@
   <div id="root"></div>
   <script type="text/babel">
 const { useState, useCallback, useRef, useEffect } = React;
-const VERSION = '2.31.173';
+const VERSION = '2.31.174';
 
 // v2.31.155: Account section for the Preferences modal (Privacy Policy link +
 // Log out). Play requires an in-app privacy policy link; the Card Room lobby
@@ -3551,7 +3551,7 @@ function GoogleSignInButton({ onToken, onError }) {
   }, [android]);
   if (android) {
     return (
-      <button onClick={() => { if (window.__45sPreview) { if (onError) onError('Preview only: Google sign-in is turned off here.'); return; } try { window.Android45s.signIn(); } catch (e) { if (onError) onError('Google sign-in is unavailable.'); } }}
+      <button onClick={() => { if (window.__45sPreview) { if (onError) onError('Preview only: Google sign-in is turned off here.'); return; } if (onError) onError(null); try { window.Android45s.signIn(); } catch (e) { if (onError) onError('Google sign-in is unavailable.'); } }}
         style={{ width: '100%', padding: '13px 16px', borderRadius: '999px', border: 'none', background: '#1a73e8', color: '#fff', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer' }}>
         Continue with Google
       </button>
@@ -8029,6 +8029,7 @@ function WhatsNewModal({ isOpen, onClose }) {
   const isArabian = currentThemeId === 'arabian';
 
   const versionHistory = [
+    { version: '2.31.174', date: 'Dec 2026', changes: ['Sign-in screen: a Google sign-in problem now shows its own message right under the Continue with Google button instead of being replaced by the username + PIN message, with a few tips. The username + PIN box now says clearly that it is only for older accounts and that new players use Continue with Google, and typing an email address there gets a helpful message instead of "Login failed".'] },
     { version: '2.31.173', date: 'Dec 2026', changes: ['Computer players no longer decide that an opponent has no trump just because that opponent threw a spare card as the second player in a trick. Playing low second is normal even with trump in hand, so the computer now keeps in mind that the opponent may still hold trump. For example, your computer partner holding the 5 and J now plays them as third man when you lead a low trump.'] },
     { version: '2.31.172', date: 'Dec 2026', changes: ['Computer players now play third man high on your low trump lead even when their best trump is the 5. Before, if you led a low trump to draw out the opponents and your partner (the bidder) held the 5, the bidder kept the 5 back and threw a spare card, so an opponent could take the trick. Now the bidder plays its top trump, the 5 included, and wins it.'] },
     { version: '2.31.171', date: 'Dec 2026', changes: ['Smarter bidding when the other team is close to winning: with the opposing dealer at 105, 110 or 115, your computer partner now passes (forcing the dealer to bid 15) unless the hand has a strong chance of making the bid needed to keep them below 120, and then it bids that amount.'] },
@@ -9242,6 +9243,10 @@ function LoginScreen({ onLogin }) {
   const [googleLinkMode, setGoogleLinkMode] = useState(false); // link this Google account to an existing name+PIN account
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // v2.31.174: Google problems get their own box under the Google button. They used to share `error`
+  // with the PIN form, so a PIN attempt wiped the Google message (a new Android player could not tell
+  // why Continue with Google had failed and was left looping with the PIN screen).
+  const [googleError, setGoogleError] = useState(null);
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
 
   // Check for saved credentials on mount
@@ -9322,9 +9327,18 @@ function LoginScreen({ onLogin }) {
       return;
     }
     
+    // v2.31.174: a username can never contain . # $ [ ] / (account creation refuses them), so
+    // something like an email address typed here is not an account. Say so instead of calling the server.
+    const newHint = 'New player? Use Continue with ' + (ios ? 'Apple' : 'Google') + ' above.';
+    if (/[.#$\[\]\/]/.test(username)) {
+      setGoogleError(null);
+      setError('That is not a username (usernames have no . # $ [ ] / characters). Enter your game name, not an email address. ' + newHint);
+      return;
+    }
     setLoading(true);
     setError(null);
-    
+    setGoogleError(null);
+
     try {
       // Server-side PIN verification. The callable reads the pinHash from
       // /auth/{usernameLower} (server-only) — we never read it client-side.
@@ -9334,7 +9348,7 @@ function LoginScreen({ onLogin }) {
       } catch (e) {
         const code = (e && e.code) || '';
         if (code === 'functions/not-found') {
-          setError('Username not found');
+          setError('Username not found. ' + newHint);
         } else if (code === 'functions/permission-denied') {
           setError('Incorrect PIN');
         } else if (code === 'functions/resource-exhausted') {
@@ -9392,6 +9406,7 @@ function LoginScreen({ onLogin }) {
   const handleGoogleToken = async (idToken) => {
     setLoading(true);
     setError(null);
+    setGoogleError(null);
     try {
       const resp = await googleLoginFn({ idToken });
       const d = (resp && resp.data) || {};
@@ -9410,7 +9425,9 @@ function LoginScreen({ onLogin }) {
       onLogin(userId, userData.username || '', userData.avatar);
     } catch (e) {
       debug.error('Google login failed:', e);
-      setError('Google sign-in failed. Please try again.');
+      // Name the server error code (for example functions/unavailable = no connection) so a screenshot says why.
+      const gc = e && e.code ? String(e.code).replace('functions/', '') : '';
+      setGoogleError('Google sign-in failed' + (gc ? ' (' + gc + ')' : '') + '. Please try again.');
       setLoading(false);
     }
   };
@@ -9644,7 +9661,17 @@ function LoginScreen({ onLogin }) {
                 <div className="lg-field" style={{ marginBottom: pinFormVisible ? '10px' : '0' }}>
                   {isIosApp()
                     ? <AppleSignInButton onToken={handleAppleToken} onError={setError} />
-                    : <GoogleSignInButton onToken={handleGoogleToken} onError={setError} />}
+                    : <GoogleSignInButton onToken={handleGoogleToken} onError={setGoogleError} />}
+                  {googleError && (
+                    <div style={{ marginTop: '12px' }}>
+                      <div style={{ ...S.error, marginBottom: '6px' }}>{googleError}</div>
+                      <div style={{ ...S.muted, fontSize: '11px', lineHeight: 1.4, fontStyle: 'normal' }}>
+                        {android
+                          ? 'Google sign-in needs a Google account on this phone (Settings > Accounts) and an up-to-date Google Play. Restart the app and try again. Still stuck? Email sales@nema.com and tell us your phone model.'
+                          : 'Please try again. Still stuck? Email sales@nema.com.'}
+                      </div>
+                    </div>
+                  )}
                   {!showPinForm && (
                     <div onClick={() => setShowPinForm(true)} style={{ ...S.link, marginTop: '14px' }}>Sign in to an existing name + PIN account</div>
                   )}
@@ -9655,7 +9682,8 @@ function LoginScreen({ onLogin }) {
 
             {hasRight && (
               <div className="lg-right">
-                {error && <div style={S.error}>{error}</div>}
+                {/* v2.31.174: in the name + PIN panel the error is shown next to the PIN field (below), so it can no longer be mistaken for a Google error. */}
+                {googlePending && error && <div style={S.error}>{error}</div>}
 
                 {googlePending ? (
                   googleLinkMode ? (
@@ -9675,12 +9703,16 @@ function LoginScreen({ onLogin }) {
                   )
                 ) : (
                   <>
-                    <div style={{ fontFamily: "'Cinzel', serif", fontSize: '13px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '10px' }}>Existing account</div>
+                    <div style={{ fontFamily: "'Cinzel', serif", fontSize: '13px', fontWeight: 700, color: '#f6d778', textAlign: 'center', marginBottom: '4px' }}>Existing account</div>
+                    <div style={{ ...S.muted, fontSize: '11px', lineHeight: 1.4, fontStyle: 'normal', marginBottom: '10px' }}>
+                      Only for older accounts that have a username and PIN. This does not create an account. {'New player? Use Continue with ' + (ios ? 'Apple' : 'Google') + ' above.'}
+                    </div>
                     {usernameRow(false, 'Your username')}
                     <div className="lg-field" style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>{pinField('4-digit PIN', pin, setPin, () => { if (pin.length === 4) handleLogin(); })}</div>
+                    {error && <div style={S.error}>{error}</div>}
                     <button onClick={handleLogin} disabled={!canLogin} style={S.primary(!canLogin)}>{loading ? 'Logging in...' : 'Enter the Room'}</button>
                     <div className="lg-foot" style={{ ...S.muted, marginTop: '10px', fontSize: '11px' }}>
-                      {'New here? Use Continue with ' + (ios ? 'Apple' : 'Google') + ' above.'}
+                      Trouble signing in? Email sales@nema.com
                     </div>
                   </>
                 )}
